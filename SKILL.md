@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.43.0
-last_verified: 2026-11-27
+version: 1.44.0
+last_verified: 2026-11-28
 author: Hermes Agent
 license: MIT
 metadata:
@@ -1362,6 +1362,9 @@ python3 $SK/scripts/check_proxy_env.py --units # 确认新环境变量真的到�
 ```bash
 SK=~/.hermes/skills/productivity/inexbot-open-knowledge-base
 
+# 0) 【第 0 步】上一轮的未入库工作核验（无条件执行，详见上文 §陷阱 44）
+/usr/bin/python3 $SK/scripts/check_round_recovery.py
+
 # 1) 爬取状态 + 字节级对比（判定稳态 / 上游是否变了）
 python3 $SK/scripts/check_crawl_state.py
 
@@ -1743,16 +1746,31 @@ hermes cron list 2>&1 | grep -A 80 "Last run" | head -120
 | 上一轮带 `error:` **且** 独立核验发现**工作树干净、commit 已在历史里** | **不必补做** —— 只需在报告里说明「已独立核验，上轮实质工作已入库」 |
 | 上一轮带 `error:` **且** 核验不出来（拿不到 git 状态） | 保守处理：把上轮报告里声称的改动**逐条重做或验证** |
 
-**⇒ 核验命令（与「报告写『遗留：无』前必须 `git status` 核过」同源）**：
-
-```bash
-cd ~/.hermes/skills/productivity/inexbot-open-knowledge-base
-git status -sb          # 工作树干净？
-git log --oneline -3    # 上一轮的 commit 在不在？
-```
-
-> 💡 **通则**：「上一轮被中断」只作废它的**结论**，**不作废磁盘上的事实**。
+> ⇒ **核验命令（与「报告写『遗留：无』前必须 `git status` 核过」同源）**：
+>
+> ```bash
+> cd ~/.hermes/skills/productivity/inexbot-open-knowledge-base
+> git status -sb          # 工作树干净？
+> git log --oneline -3    # 上一轮的 commit 在不在历史里？
+> git ls-files --others --exclude-standard   # 有没有「报告点名但从没 add」的新增物
+> ```
+>
+> 💡 **通则**：**「上一轮被中断」只作废它的**结论**，**不作废磁盘上的事实**。
 > **先核验事实，再决定要不要补做** —— 否则要么重复劳动，要么漏掉真缺口。
+>
+> ⚠️ **2026-11-28 实测修正了本条的一个常见误读**：**「带 `error:` ⇒ 工作没入库」是错的**。
+> 三轮实测对照（11-20 / 11-25 / 11-27，同为 `error: HTTP 429`）：
+>
+> | 轮次 | 实测未入库处数 | 磁盘产物质量 | 正确动作 |
+> |---|---|---|---|
+> | 11-20 | **0 处** | 实质工作**已入库**（顺序对：改→commit→push→写报告） | **不必补做**，只需说明「已独立核验」 |
+> | 11-25 | **7 处** | 产物**有效** | 补做 commit+push，**不重写内容** |
+> | 11-27 | **6 处** | 产物**全部有效**（含一个「只差跑一次回归测试」的判据修复） | 补跑那**一个**测试 + commit + push |
+>
+> ⇒ **被打断的轮次，其磁盘产物通常比它的报告更可信** ——
+> **尤其别把「只差跑一次测试」的产物重写一遍**（跑那一次测试几分钟，
+> 重写一遍反而可能引入新 bug）。
+> ⇒ **完整恢复手册见 `references/cron-round-recovery-playbook.md`**。
 
 
 ### ⚠️ 姊妹 KB 的 cron 会在同窗口 restart proxy → 你的探针可能拿到 `RemoteDisconnected`（2026-10-30）
@@ -1929,6 +1947,20 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > git ls-files --others --exclude-standard   # ③ 有没有「报告点名但从没 add」的新增物
 > ```
 >
+> ⚠️ **这三条必须「无条件执行」** —— 上轮 `Last run` 是 `ok` 还是 `error:`
+> **都一样要跑**（前者实测 7 次「报告说没遗留、实际有」，
+> 后者实测 3 次「工作可能已入库、可能没入库」⇒ **只有 `git status` 能定性**）。
+> 📌 **完整的恢复判据表 / 处置手册见 `references/cron-round-recovery-playbook.md`。**
+>
+> ⭐ **一步到位：`scripts/check_round_recovery.py` 把这三连 + 远端状态合成一条判据**
+> ```bash
+> /usr/bin/python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/check_round_recovery.py
+> # exit 0 = 干净（上轮工作已入库，无需补做）
+> # exit 1 = 发现未入库 → 按上面的分类处置（**不要重写内容**）
+> # exit 2 = 无法判定（不是 git 仓库 / git 不可用）
+> ```
+> ⇒ **第 0 步就跑它**，比手敲三条 git 命令更不容易漏。
+>
 > **⇒ 收尾（第 7 步）必须逐个核验「报告点名的每个新增物」**，而不是只看「主体工作已入库」：
 >
 > ```bash
@@ -1969,6 +2001,12 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > ⇒ **11-28 的验证**：补跑 `scripts/test_proxy_health_regression.py`
 > ⇒ **5/5 全通过**（不误报 + 不漏报）才入库 ⇒ **「补跑 + 核验 + 入库」三步缺一不可**
 > （逐项清单见快照 §二 / §六）。
+>
+> 📌 **完整恢复手册见 `references/cron-round-recovery-playbook.md`** ——
+> 含「**信磁盘不信报告**」的判据表（`ok` 与 `error:` 两种情况的处置**完全一样**）、
+> 「被打断 ≠ 工作没入库」的**三轮实测对照**（11-20 的 0 处 / 11-25 的 7 处 / 11-27 的 6 处）、
+> §陷阱 44 的**八轮复现统计**与机制（`git add -u` 不碰未跟踪文件）、
+> 收尾核验清单（4 条）、以及 push 通道故障的处置。
 >
 > ⚠️ **2026-11-27 的另一半教训：半截的改动比没改动更危险** ——
 > 本轮在**收尾阶段**（commit 之后）才发现 `check_proxy_health.py` 的判据有问题
