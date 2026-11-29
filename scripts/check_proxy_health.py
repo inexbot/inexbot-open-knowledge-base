@@ -79,9 +79,18 @@ BASELINES = {
     #   04.dev-rt (73) renamed to 05.dev-rt (72) AND a new 04.dev-wk section (83)
     #   appeared; zh 476 -> 588. 187 real network fetches (first non-zero since
     #   11-18). Before that, 832 was the flat baseline 11-18 -> 11-26
-    #   (9 consecutive identical cycles) — the proxy still serves 832 in memory
-    #   until the next auto-reload, which is normal, not a fault.
-    "inexbot-open": 832,
+    #   (9 consecutive identical cycles).
+    #
+    # 2026-11-29: floor raised 832 -> 944. Rationale (floor+target model):
+    #   the FLOOR is "the last known-good index's doc count". 944 has now been
+    #   byte-identical for 3 consecutive cycles (11-27 / 11-28 / 11-29) AND
+    #   proxy memory == disk == 944, so 944 IS the known-good count now.
+    #   Leaving the floor at 832 would have silently disabled the regression
+    #   signal for anything between 832 and 944 (e.g. a partial sidebar
+    #   extraction failure dropping us to ~900 would NOT be reported).
+    #   Raise the floor only when memory == disk, otherwise a reload window
+    #   would look like a regression.
+    "inexbot-open": 944,
     "inexbot":       562,  # doc.inexbot.com (sister KB); grew 547 → 557 → 558 → 560 → 561 (11-19) → 562 (2026-11-25)
 }
 

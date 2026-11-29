@@ -34,33 +34,63 @@ from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / "check_proxy_health.py"
 
+SPEC = SCRIPT
+
 spec = importlib.util.spec_from_file_location("cph", SCRIPT)
 cph = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cph)
 
+# ---------------------------------------------------------------------------
+# Derive the fixtures from the LIVE floor in check_proxy_health.py.
+#
+# Why: the original version hardcoded 832 as "the floor" in the payloads.
+# When the floor was raised to 944 (2026-11-29) the first case became
+#   "memory=832 < floor=944 < disk=944"  ->  a GENUINE regression -> exit 1
+# but the case still EXPECTED exit 0  =>  the test reported FAIL.
+#
+# That FAIL was the TEST being stale, not the checker being wrong -- but it is
+# exactly the failure mode this whole file exists to prevent: a fixture pinned
+# to a magic number silently stops testing the invariant it was written for.
+#
+# The invariant under test is relational, not numeric:
+#   memory == floor < disk      -> healthy (reload window)
+#   memory == disk == floor     -> healthy
+#   memory >  disk              -> healthy (proxy ahead)
+#   memory <  floor AND < disk  -> REGRESSION
+#   loaded == False             -> fault
+#
+# So compute the numbers from FLOOR instead of hardcoding them.
+# ---------------------------------------------------------------------------
+FLOOR = cph.BASELINES["inexbot-open"]
+SISTER = cph.BASELINES["inexbot"]
+DISK = FLOOR + 50          # pretend the disk index grew past the floor
+REGRESS = FLOOR - 50      # pretend a partial sidebar extraction failure
+
 CASES = [
     # name, payload, disk_counts, expected_exit
     ("growth, proxy not yet reloaded", {
-        "status": "ok", "indexes": {"inexbot-open": {"docs": 832, "loaded": True},
-                                     "inexbot": {"docs": 562, "loaded": True}}},
-     {"inexbot-open": 944, "inexbot": 562}, 0),
+        "status": "ok", "indexes": {"inexbot-open": {"docs": FLOOR, "loaded": True},
+                                     "inexbot": {"docs": SISTER, "loaded": True}}},
+     {"inexbot-open": DISK, "inexbot": SISTER}, 0),
     ("healthy", {
-        "status": "ok", "indexes": {"inexbot-open": {"docs": 944, "loaded": True},
-                                     "inexbot": {"docs": 562, "loaded": True}}},
-     {"inexbot-open": 944, "inexbot": 562}, 0),
+        "status": "ok", "indexes": {"inexbot-open": {"docs": FLOOR, "loaded": True},
+                                     "inexbot": {"docs": SISTER, "loaded": True}}},
+     {"inexbot-open": FLOOR, "inexbot": SISTER}, 0),
     ("proxy ahead of disk", {
-        "status": "ok", "indexes": {"inexbot-open": {"docs": 999, "loaded": True},
-                                     "inexbot": {"docs": 562, "loaded": True}}},
-     {"inexbot-open": 944, "inexbot": 562}, 0),
+        "status": "ok", "indexes": {"inexbot-open": {"docs": FLOOR + 55, "loaded": True},
+                                     "inexbot": {"docs": SISTER, "loaded": True}}},
+     {"inexbot-open": FLOOR, "inexbot": SISTER}, 0),
     ("genuine regression (below floor and disk)", {
-        "status": "ok", "indexes": {"inexbot-open": {"docs": 100, "loaded": True},
-                                     "inexbot": {"docs": 562, "loaded": True}}},
-     {"inexbot-open": 944, "inexbot": 562}, 1),
+        "status": "ok", "indexes": {"inexbot-open": {"docs": REGRESS, "loaded": True},
+                                     "inexbot": {"docs": SISTER, "loaded": True}}},
+     {"inexbot-open": FLOOR, "inexbot": SISTER}, 1),
     ("loaded=False", {
-        "status": "ok", "indexes": {"inexbot-open": {"docs": 944, "loaded": False},
-                                     "inexbot": {"docs": 562, "loaded": True}}},
-     {"inexbot-open": 944, "inexbot": 562}, 1),
+        "status": "ok", "indexes": {"inexbot-open": {"docs": FLOOR, "loaded": False},
+                                     "inexbot": {"docs": SISTER, "loaded": True}}},
+     {"inexbot-open": FLOOR, "inexbot": SISTER}, 1),
 ]
+
+print(f"floor={FLOOR}  disk(fixture)={DISK}  regression(fixture)={REGRESS}")
 
 
 class FakeResp:
