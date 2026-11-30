@@ -2014,7 +2014,10 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > 含「**信磁盘不信报告**」的判据表（`ok` 与 `error:` 两种情况的处置**完全一样**）、
 > 「被打断 ≠ 工作没入库」的**三轮实测对照**（11-20 的 0 处 / 11-25 的 7 处 / 11-27 的 6 处）、
 > §陷阱 44 的**八轮复现统计**与机制（`git add -u` 不碰未跟踪文件）、
-> 收尾核验清单（4 条）、以及 push 通道故障的处置。
+> 收尾核验清单（4 条）、push 通道故障的处置、
+> ⭐ **「ahead N」是追踪引用假象**（SSH push 不更新 `origin/main` ⇒ 判真伪用
+> `merge-base --is-ancestor` + `git fetch`，修正显示用 `git update-ref`）、
+> 以及**接手上一轮的半截行改动**的判读法。
 >
 > ⚠️ **2026-11-27 的另一半教训：半截的改动比没改动更危险** ——
 > 本轮在**收尾阶段**（commit 之后）才发现 `check_proxy_health.py` 的判据有问题

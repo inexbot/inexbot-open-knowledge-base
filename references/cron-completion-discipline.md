@@ -239,6 +239,56 @@ git log --oneline -3        # 看到 11-21 的快照 commit 在 → 以为「已
 
 ⇒ **看到 commit 在 ≠ 看到所有新增物在。**
 
+### ⭐⭐「ahead N」可能是**追踪引用假象**，不是「没推上去」（2026-11-29 实测）
+
+**现象**：SSH push **明确成功**（`b843df0..0493162  main -> main`），
+远端核验也过（`merge-base --is-ancestor` = **IN remote**），
+**但 `git status -sb` 仍显示 `## main...origin/main [ahead 4]`**。
+
+**根因**：**SSH 传输通道的一次性语法（`git push <ssh-url> <refspec>`）
+不会更新本地的 `refs/remotes/origin/main`** ——
+它只更新 `HEAD` 和远端；`origin/main` 这条**本地追踪引用**还停在旧值
+⇒ git 拿它算 ahead/behind ⇒ **报假象**。
+
+⚠️ **反过来也成立**：HTTPS push（走 `origin` remote）**会**更新 `origin/main`
+⇒ **同一个仓库，走 HTTPS 时 `ahead 0`、走 SSH 时 `ahead N`，两者可能同时为真**
+（取决于上一次成功 push 走的是哪条通道）。
+
+**⇒ 判读顺序（不要被 `ahead N` 吓到去重复 push）**：
+
+```bash
+# ① 真伪判据（唯一可信的）
+git fetch <ssh-url> main:refs/remotes/sshcheck/main
+git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN remote"
+
+# ② 只是修正「本地追踪引用」这个显示（纯本地，不碰远端、不影响姊妹 KB）
+git update-ref refs/remotes/origin/main <commit>
+git status -sb          # 变成 `## main...origin/main`（干净）
+```
+
+> 💡 **通则**：**`git status -sb` 的 ahead/behind 是「本地追踪引用」与 HEAD 的比较，
+> 不是「远端真实状态」的比较。**
+> 判断「推上去了没有」**永远用 `merge-base --is-ancestor` + `git fetch`**，
+> **不要**用 `git status` 的 ahead 数。
+>
+> ⇒ 同族三坑（都是「本地视角 vs 远端真相」的错位）：
+> **`push` 失败 ≠ 工作没入库** / **`ahead N` ≠ 没推送** /
+> **`Everything up-to-date` ≠ 我们的 commit 在远端**（姊妹可能已代推）。
+
+### ⚠️ 「工作没入库」与「commit 在本地但没推送」是**两件不同的事**
+
+2026-11-29 开跑时仓库状态是 **`ahead 3`** ⇒ 11-28 那轮的 commit
+**在本地 `git log` 里、但没上远端**。
+
+⇒ 第 0 步要**分别**判断两件事，**都要处理**：
+
+| 状态 | 判据 | 动作 |
+|---|---|---|
+| 工作**没 commit** | `git status` 脏 / `git ls-files --others` 有输出 | 补 `add -A` + commit |
+| commit **没 push** | `merge-base --is-ancestor` != YES | 补 push（注意通道，见上） |
+
+⇒ ⚠️ **只做前者会漏掉后者** ⇒ 只做后者会漏掉前者。
+
 ### ⚠️ 「新增物」为什么总漏？—— `git add -u` **不新增未跟踪文件**（2026-11-24 实测）
 
 三轮复现（11-21 的 5 处 / 11-22 的 2 处 / 11-23 的 4 处）**每一轮漏掉的都是

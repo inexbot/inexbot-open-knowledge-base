@@ -69,7 +69,12 @@ git ls-files --others --exclude-standard         # ③ 有没有「报告点名�
 | 11-25 | 7 | `error` | 被打断（429） |
 | 11-26 | 1 | `ok` | 新增物排在 commit 之后 |
 | 11-27 | 6 | `error` | 被打断（429） |
-| **11-28** | — | — | 本轮第 0 步即补齐入库 `81e45f0` ✅ |
+| 11-28 | **3** | **`ok`** | 新增物排在 commit 之后（⚠️ **没被打断**） |
+| **11-29** | — | — | 本轮第 0 步即补齐入库 `0493162` ✅ |
+
+> ⚠️ **11-28 那一行是本表最关键的一行** —— 它的 `Last run` 是 **`ok`**（**根本没被打断**），
+> 却照样有 **3 处未入库** ⇒ **再次实证「没有被打断 ≠ 工作已入库」**。
+> ⇒ **判据仍然只有 `git status` 一个**，且必须**无条件**执行（§一）。
 
 **机制**（关键）：`git add -u` / `git commit -a` **只暂存已跟踪文件的修改，
 不碰未跟踪文件** ⇒ 报告点名的 `??` 新增物**每轮都被系统性漏掉**。
@@ -141,13 +146,95 @@ git push git@github.com:owner/repo.git main:main
 - ⚠️ **push 成功后 HEAD 可能已不是你的 commit**（姊妹 KB 可能在你 push 期间又提交）
   ⇒ 不要因此判定「提交丢失」。
 
+### ⭐ 「ahead N」可能是**追踪引用假象**，不是「没推上去」（2026-11-29 实测）
+
+**现象**：SSH push **明确成功**（`b843df0..0493162  main -> main`），
+远端核验也过（`merge-base --is-ancestor` = YES），
+**但 `git status -sb` 仍显示 `## main...origin/main [ahead 4]`**。
+
+**根因**：**SSH 传输通道（`git push <ssh-url> <refspec>` 的一次性语法）
+不会更新本地的 `refs/remotes/origin/main`** —— 它只更新 `HEAD` 和远端，
+`origin/main` 这个**本地追踪引用**还停在旧值 ⇒ git 拿它算 ahead/behind ⇒ **报假象**。
+
+⚠️ **反过来也成立**：HTTPS push（走 `origin` remote）**会**更新 `origin/main`。
+⇒ **同一个仓库，走 HTTPS 时 `ahead 0`、走 SSH 时 `ahead N`，两者可能同时为真**
+（取决于上一次成功 push 走的是哪条通道）。
+
+**⇒ 判读顺序（不要被 `ahead N` 吓到去重复 push）**：
+
+```bash
+# ① 真伪判据（唯一可信的）
+git fetch <ssh-url> main:refs/remotes/sshcheck/main
+git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN remote"
+
+# ② 只是修正「本地追踪引用」这个显示（不碰远端、不产生任何副作用）
+git update-ref refs/remotes/origin/main <commit>
+git status -sb          # 变成 `## main...origin/main`（干净）
+```
+
+⚠️ **`git update-ref` 是纯本地操作**（只改本地那条 remote-tracking ref）
+⇒ **不改变远端任何东西**，也**不影响姊妹 KB**（它有自己 clone 里的引用）⇒ 安全。
+
+> 💡 **通则**：**`git status -sb` 的 ahead/behind 是「本地追踪引用」与 HEAD 的比较，
+> 不是「远端真实状态」的比较。** 判断「推上去了没有」**永远用
+> `merge-base --is-ancestor` + `git fetch`**，不要用 `git status` 的 ahead 数。
+> ⇒ 同族坑：**`push` 失败 ≠ 工作没入库**、**`ahead N` ≠ 没推送** —— 三者都是
+> 「本地视角 vs 远端真相」的错位。
+
+### ⭐ 接手上一轮的半截改动：**先查它是不是「半截行」**（2026-11-29 实测）
+
+2026-11-29 本轮补做 11-28 的未入库工作时，在 `SKILL.md` 的 diff 里发现
+**11-28 轮末的编辑把两个段落粘成了一行**：
+
+```
+- ... 11-25 的 7 处 / 11-26 的 1 处 / **11-27 的 6 处**）。> **11-26 那轮尤其值得记**：它的 ...
++ ... 11-25 的 7 处 / 11-26 的 1 处 / **11-27 的 6 处**）。
++ > **11-26 那轮尤其值得记**：它的 ...
+```
+
+⇒ **`git diff --stat` 只显示「1 -」，看着像正常精简**（§陷阱 44 记录的判据）。
+⇒ **这是「继承来的半截」，不是「自己写的半截」** ⇒ 处置同「自己写的半截」：
+**修好再入库**，但**不要重写整个文件**。
+
+**⇒ 第 0 步核验时，除了看 `git status` 还要看 diff 的形状**：
+
+```bash
+git diff --stat                      # 有没有「只有 - 没有 +」的可疑条目？
+git diff <file> | grep '^+' | head   # 逐条确认新增侧是不是完整的
+```
+
+⚠️ **判读**：若某个 hunk **只有 `-` 行、没有对应的 `+` 行**，
+那**大概率是半截编辑事故**（段落前半截被删、后半截被粘到同一行）
+⇒ **必须逐行读那个 hunk**（不要只看 `--stat`）⇒ 修好再 commit。
+
+> 💡 **通则**：**「继承来的改动」和「自己写的改动」要用同一把尺子检查** ——
+> 半截行、括号不闭合、句子断裂，在哪一轮产生的不影响它现在的危害。
+
 ---
 
-## 六、本轮实操记录（2026-11-28）
+## 六、本轮实操记录（2026-11-28 / 2026-11-29）
 
+### 2026-11-28
 - 第 0 步发现 11-27 有 **6 处未入库**（11-27 `Last run` = `error: HTTP 429`）
 - 处置：补跑 `test_proxy_health_regression.py`（**5/5 通过**）→ commit `81e45f0`
   → HTTPS :443 不通 → SSH push → `merge-base --is-ancestor` = YES
 - 本轮自己的文档再分两次提交：`cff10ed`（快照 + SKILL.md）+ `b843df0`（e2e 结果回填）
 - ⇒ **分多次提交是可以的，但每一次都要单独 push + 核验**；
   **最后一次 push 后要重新核验「报告点名的每个新增物」**。
+
+### 2026-11-29
+- 第 0 步发现 11-28 有 **3 处未入库**（11-28 `Last run` = **`ok`** ⇒ §一 的核心实证再添一条）
+- **开跑时仓库状态是 `ahead 3`** —— 11-28 那轮的 commit **在本地但没上远端**
+  ⇒ ⚠️ 「工作没入库」与「commit 在本地但没推送」是**两件不同的事**，
+  本轮**两个都要处理**（前者补 commit，后者补 push）
+- 处置：两新增物**内容有效**（已实跑验证）⇒ 直接入库；`SKILL.md` 有**半截行**
+  ⇒ 修好再入库 → commit `0493162`
+- ⚠️ **HTTPS push 失败**（`Failed to connect to github.com port 443 after 130310 ms`）
+  而 `check_git_channel.py` 的 :443 探针 **3/3 OK** ⇒ **又一次「假绿」** ⇒ 切 SSH → 一次成功
+  ⇒ **顺带补推了 11-28 遗留的 3 个 commit**（`81e45f0` / `cff10ed` / `b843df0`）
+- ⚠️ **push 成功后 `git status -sb` 仍显示 `ahead 4`** ⇒ **追踪引用假象**（见 §五）
+  ⇒ `merge-base` 判真伪 + `git update-ref refs/remotes/origin/main <commit>` 修正
+- 本轮自己的文档再提交一次：`18efbee`（11-29 快照 + FLOOR 上调 + 共享文件同步）
+- ⇒ **收尾核验清单（§四）全部过**：工作树干净、无未跟踪、
+  报告点名的 **8 个新增物**逐个 `git cat-file -e HEAD:<f>` 全 OK、
+  `merge-base --is-ancestor` = IN remote
