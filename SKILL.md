@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.44.0
-last_verified: 2026-11-28
+version: 1.45.0
+last_verified: 2026-11-30
 author: Hermes Agent
 license: MIT
 metadata:
@@ -1987,8 +1987,11 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > 不碰未跟踪文件** ⇒ 报告点名的 `??` 新增物**每轮都被漏掉**。
 > ⇒ **收尾一律用 `git add -A`**；核验时 `git ls-files --others --exclude-standard`
 > **必须为空**（这一步专门抓「新增物漏 add」）。
-> 🔴 **2026-11-26 / 11-27 / 11-28：已连续七轮复现**（11-21 的 5 处 / 11-22 的 2 处 /
-> 11-23 的 4 处 / 11-24 的 2 处 / 11-25 的 7 处 / 11-26 的 1 处 / **11-27 的 6 处**）。
+> 🔴 **2026-11-26 / 11-27 / 11-28 / 11-29：已连续八轮复现**（11-21 的 5 处 / 11-22 的 2 处 /
+> 11-23 的 4 处 / 11-24 的 2 处 / 11-25 的 7 处 / 11-26 的 1 处 / 11-27 的 6 处 / **11-28 的 3 处**）。
+> ⚠️ **2026-11-30 再添一条：11-29 那轮 `Last run` = `ok` 却有 4 处未入库** ⇒
+> **「连续两轮 `ok` 仍漏」**（11-28 / 11-29）⇒ 这**不是偶发，是结构性缺陷** ⇒
+> **第 0 步三连核验必须无条件执行**（见 `references/cron-round-recovery-playbook.md` §三）。
 > **11-26 那轮尤其值得记**：它的 `Last run` = **`ok`**、报告写「遗留：无」，
 > 但留下了 **1 个未跟踪文件** `references/skill-manage-patch-verification.md`
 > —— **内容完全有效**（记录 `skill_manage patch` 的「假失败」误报），
@@ -2147,6 +2150,26 @@ sha1sum ~/.hermes/skills/productivity/{inexbot,inexbot-open}-knowledge-base/refe
 
 > 📌 **规则：共享文件的同步动作放在自己轮次的**最后一步**，commit 之前。
 > 中途同步一次只是「当时的快照」，不保证是最新的。
+
+> ⭐⭐ **同步方向 ≠ 内容适用 —— cp 覆盖之后必须逐条核实「这条陷阱在本库成不成立」**
+> （2026-11-30 实测，新陷阱 51 触发）
+>
+> 姊妹往共享文件里加的陷阱，描述的往往是**她自己的脚本 / 她的 URL 形态 / 她的索引字段**
+> ⇒ **本库照抄 = 去改不存在的东西**。
+> **2026-11-30 实例（陷阱 51）**：`refresh_drift.py` 重建索引时丢掉 `url_suffix`
+> —— 本库**没有 `refresh_drift.py`**、proxy 侧 `url_suffix_mode: "none"`、
+> `index.json` 里 `url_suffix` 字段**出现 0 次** ⇒ **该陷阱对本库完全不适用**。
+>
+> ⇒ **判读口令**：看到姊妹新增陷阱时，问一句「**这条的前提在本库成立吗？**」
+> ⇒ **「不适用」≠「不要同步」** —— **照常 cp（保持两库 sha1 一致），但别照着改**；
+> 拒绝同步会让两库分叉，且分叉是**静默的**（每次 diff 都有一堆差异，无报错）。
+>
+> ⚠️ **和「同步方向」判据的分工**（别混）：
+> **方向**（§陷阱 23）回答「该 cp 谁覆盖谁」；
+> **适用性**回答「同步进来的内容，说的现象在本库成不成立」⇒ **两者独立、都必做**。
+>
+> 📌 **分类核验法 + 落地模板见 `references/shared-pitfalls-applicability.md`**
+> （A 脚本级 / B 数据结构级 / C 路由级 / D 共享基础设施级〔默认适用，不需核实〕）。
 >
 > ⭐ **2026-11-24 新发现：共享文件是「双向流动」的** —— 谁先 `commit` + `push`，
 > 另一方的 cron 就会读到并回写。11-24 本轮**开跑时**姊妹那份已与本库**完全一致**
