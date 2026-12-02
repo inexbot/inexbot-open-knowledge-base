@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.45.0
-last_verified: 2026-11-30
+version: 1.46.0
+last_verified: 2026-12-01
 author: Hermes Agent
 license: MIT
 metadata:
@@ -821,6 +821,19 @@ journal 按进程切片（PID 2016323）：`Unknown key` / HTTP 500 / HTTP 502 /
 各轮完整正文见 `references/crawl-state-<YYYY-MM-DD>.md`（本文件每轮新增一份）。
 **写新快照时只在 SKILL.md 放「最新一轮 + 指针」**，不要再塞多轮正文。
 
+> 🔴 **§陷阱 41 的字符预算漏洞已定位并「治本」（2026-12-01 实测）** ——
+> **漏点不是「最新一轮」快照块（那个 11-18 就搬走了），
+> 而是 §陷阱 44 那段「已连续 N 轮复现（逐轮列出处数）」的统计！**
+> 它**每轮都会追加一行** ⇒ 每轮吃字符预算 ⇒ 几轮内必然顶破上限。
+>
+> ⭐ **本轮已治本**：逐轮明细（表 + 各轮现场 + 机制 + 收尾清单 + push 通道处置 + 判读表）
+> 已整体迁到 **`references/trap44-round-by-round.md`**，
+> SKILL.md 的 §陷阱 44 **只保留可执行的判据** ⇒ **从 97,709 → 96,133 字符**
+> （余量 2,291 → 3,867）⇒ **以后每轮不再吃预算**。
+>
+> ⇒ **写新快照时的纪律（补充）**：逐轮的「又复现一次」统计**一律进
+> `references/trap44-round-by-round.md`**，**不要**在 SKILL.md 里堆轮次明细。
+>
 > ⚠️ **§陷阱 41：SKILL.md 有 `skill_manage patch` 的 100,000 字符硬上限** ——
 > 本轮开跑时 **96,929 字符 / 156,800 字节 / 2,427 行**（距上限仅剩 3,071）。
 > **这个上限会被每轮的「最新一轮要点」重新吃回来 ⇒ 必须每轮做增量瘦身。**
@@ -2040,7 +2053,22 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/diff_s
 | 双方各有独有 section（11-06 就是这种） | **跑合并脚本**（下节），**不要手工合并** |
 | **姊妹独有行 = 0**（11-08 就是这种） | **`cp` 覆盖** —— 见下方「同步方向的判定规则」 |
 
-### 📌 同步方向的判定规则：**行数多 ≠ 权威**（2026-11-08 实测）
+> 📌 **同步方向的判定规则**：**行数多 ≠ 权威**（2026-11-08 实测）
+
+> ⭐⭐ **2026-12-01 实测：「section 标题集合相同 + diff 只有几处**视角措辞**
+> ⇒ 保留本库，不 cp**（§陷阱 49 的判据细化）
+>
+> 姊妹往共享文件里写的段落是**从她的视角**写的（「本 KB（`inexbot`）」），
+> 本库同步时会把视角改成自己的（「姊妹 KB（`inexbot`）…本库同步」）
+> ⇒ **两边的 sha1 必然不同，但内容是等价的**。
+>
+> **实测（12-01）**：两库均 **53 sections / 118 sub-headings**，
+> unified diff **只有 3 处**，全是「本 KB（`inexbot`）」→「姊妹 KB（`inexbot`）…本库同步」
+> 这类**视角措辞** ⇒ §陷阱 49「集合差集非零 ≠ 需要合并」的又一例
+> ⇒ **判据：section 标题集合相同 + 差异行全是视角措辞 ⇒ 保留本库，不 cp**。
+>
+> ⚠️ **但仍要逐条核验「姊妹新增陷阱的适用性」**（见 `references/shared-pitfalls-applicability.md`）：
+> 12-01 实测**陷阱 52 适用**、**陷阱 53 适用且当场命中**（SKILL.md 97,709 字符，红线）。
 
 `diff_shared_pitfalls.py` 的 DECISION GUIDE 会把「我们行数更多」判成「反向补齐」，
 但它**不区分「独有 section」与「过时的重复行」**。11-08 现场是**反过来的**：
@@ -2225,6 +2253,19 @@ cd <repo> && timeout 120 git push git@github.com:owner/repo.git main:main
 > 💡 **2026-11-12 实操建议**：HTTPS push **超时上限设短**（`timeout 200`），
 > 失败后**不要**再跑一轮长超时重试 → 直接复探 443 → 不通就切 SSH。
 > 11-12 这轮把 HTTPS 浪费了 130 秒，切 SSH 后**一次成功**。
+
+> ⚠️ **2026-12-01 实测的新变体：「HTTPS push 静默超时」= exit 0 但输出全空。**
+> 比「报错」**更隐蔽** —— 因为 `exit_code=0` 看起来像「成功」，
+> 而 `git push` 的输出被工具超时截断后**一行都没有**（连 `To github.com:` 都没有）。
+> ⇒ **判据不变，但触发信号要加一条**：
+> **push 后必须查远端**（`merge-base --is-ancestor`），**不能**因为 exit 0 就当成功。
+> 实测：`timeout 90 git -c http.version=HTTP/1.1 push origin main` → **exit 0 + 输出为空**
+> ⇒ `merge-base --is-ancestor` = **NOT in remote** ⇒ 直接切 SSH ⇒ **一次成功**
+> （`ec96c9d..4a6fd4d`）。
+>
+> ⚠️ **不要用裸 `&` / `nohup` / `disown` 包 push**（policy 拦）。
+> ⚠️ **也不要把 push 与 `&&` 串成一条长命令** —— 工具的 60s clamp 会掐断它，
+> 而 SSH 通道通常 **5s 内**就能完成 ⇒ **push 用 SSH 一次性语法，短超时即可**。
 
 - `http.version=HTTP/1.1`：规避 HTTP/2 framing layer 报错；
 - `GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME=999`：禁用「低速即断」超时
