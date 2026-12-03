@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.48.0
-last_verified: 2026-12-02
+version: 1.49.0
+last_verified: 2026-12-03
 author: Hermes Agent
 license: MIT
 metadata:
@@ -781,46 +781,42 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-02.md`
-（**944 稳态（IDENTICAL，连续第 6 天逐字节持平）**：index.json **3,123,265 bytes**（与 12-01 / 11-30 /
-11-29 / 11-28 **逐字节相同**）、locale zh=**588** / en=178 / kr=178；
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-03.md`
+（**944 稳态（IDENTICAL，连续第 7 天逐字节持平）**：index.json **3,123,265 bytes**（与 12-02 / 12-01 /
+11-30 / 11-29 / 11-28 **逐字节相同**）、locale zh=**588** / en=178 / kr=178；
 **网络抓取次数 = 0**（日志 `✓` 行数 0；`raw/` 最新 mtime 仍是 **11-27 11:08**，非今天）
-⇒ **上游零变更**，纯缓存命中；耗时 **5m16.1**、无 `.tmp` 残留；姊妹 KB **562**；
+⇒ **上游零变更**，纯缓存命中；耗时 **5m11.0**、无 `.tmp` 残留；姊妹 KB **562**；
 **标准序列全绿** —— index_hygiene（零宽 0、空标题 0、幻影 token 可达 0、旧 API 可达 0）/
 retrieval_chain（**静默降级 ==800 = 0**，短正文 4 条 = 伺服报警占位页 61–71 B，属上游本来就短）/
 proxy_health（open **944** / 姊妹 **562**，均 loaded=True，floor 判据）/
 check_proxy_env --units（5 个变量四处 sha12 逐项一致，`HERMES_TIMEOUT` = 1800 ✅）/
 check_proxy_staleness（线上 PID **2016323** 源码 == HEAD `b9def11` → NOT stale，无需 restart）/
-check_reload_timer（重载链存活；**内存 944 == 磁盘 944** → 已重载，下次 **13:07:47**）/
+check_reload_timer（重载链存活；**内存 944 == 磁盘 944** → 已重载，下次 **14:08:04**）/
 md 可达性 **944/944** + 姊妹 562/562；token 级一致性 **PASS**（两库各 0 处不一致）；
 URL→index-key 反查 **94/94**、引用链接实网 **60/60 可达**、`check_url_forms` **VERDICT: DUAL**（不改代码）；
 共享文件**两库 53 sections 对齐但 sha1 不同**（diff 仅 3 处**视角措辞** ⇒ §陷阱 49 假分歧 ⇒ 保留本库）；
 结构自检 OK、回归测试两方向全绿；
 journal 按进程切片（PID 2016323）：`Unknown key` / HTTP 500 / HTTP 502 / `RELOAD FAILED` /
-`Traceback` **全 0**；HTTP 200 = 417 / 404 = 153（**全是外部扫描器**）；
-姊妹 KB 探针日志用 `/tmp/e2e-*.log`、本 KB 用 `/tmp/e2e-open-20261202.log`
+`Traceback` **全 0**；HTTP 200 = 430 / 404 = 154（**全是外部扫描器**）；
+姊妹 KB 探针日志用 `/tmp/e2e-inexbot-*.log`、本 KB 用 `/tmp/e2e-open-20261203.log`
 → **本轮无互相覆盖** ✅）。
 
 > 📌 **本轮要点**（完整分析见快照 §二）：
-> ① 🔴 **§陷阱 44 第十一次在本库复现**（逐轮明细见 `references/trap44-round-by-round.md`）。
->    本轮独立核验实测 **3 处未入库**（**全部落在已跟踪文件上**，未跟踪 = 0
->    ⇒ 又一次印证 §陷阱 52「版本号一致不能证明没泄漏」）
->    ⇒ 内容全部有效（**无半截行事故**）⇒ 补齐入库（`0773e40`）。
->    ⚠️ 本轮 **HTTPS push 正常**（`660c2ad..0773e40`）⇒ 再次印证 §陷阱 30 判据不变：
->    **push 后必须查远端**（`merge-base --is-ancestor` = **IN remote** ✅），不能因 exit 0 就当成功。
-> ② ⭐ 共享文件**第二次命中 §陷阱 49**：两库 53 sections / 118 sub-headings 标题集合完全相同，
->    unified diff **仅 3 处**、全是**视角措辞** ⇒ **保留本库，不 cp**；
->    陷阱 52 / 53 **均适用**（开跑时 SKILL.md **97,804 字符**，距上限仅剩 **2,196** ⇒ 红线状态）。
-> ③ 📌 **本轮全程零 proxy restart**：内容维度（内存 944 == 磁盘 944，已重载）
+> ① 🔴 **§陷阱 44 第十二次在本库复现**（逐轮明细见 `references/trap44-round-by-round.md`）。
+>    本轮独立核验实测 **4 处未入库**（**全部落在已跟踪文件上**，未跟踪 = 0
+>    ⇒ **连续第二轮**印证 §陷阱 52「版本号一致不能证明没泄漏」）
+>    ⇒ 内容全部有效（**无半截行事故**）⇒ 补齐入库（`8c7119e`）。
+> ② ⚠️ **§陷阱 41 / 53 字符预算红线**：开跑时 SKILL.md **98,891 字符**，余量仅 **1,109**
+>    ⇒ 本轮快照块按**等长替换**（逐轮明细继续留 references/）⇒ **下一轮必须先瘦身再写快照**。
+> ③ ⭐ 共享文件**第三次命中 §陷阱 49**：两库 53 sections / 118 sub-headings 标题集合完全相同，
+>    unified diff 仅 3 处**视角措辞** + 本库 12-02 新增补充段（姊妹尚无）⇒ **保留本库，不 cp**；
+>    陷阱 52 / 53 **均适用**（本轮当场命中 §陷阱 53）。
+> ④ 📌 **本轮全程零 proxy restart**：内容维度（内存 944 == 磁盘 944，已重载）
 >    + 代码维度（staleness 行为等价）⇒ 不需要 restart；且**未打断姊妹 KB 的探针**。
-> ④ ⚠️ **爬取耗时 5m16s**（0 抓取）⇒ 与姊妹 KB 同窗口并发 ⇒ 常态区间，**无需处置**。
-> ⑤ ⭐ **e2e 探针按「编排铁律」在轮次最开始起跑**（11:00:53，与爬虫同时）
->    ⇒ 其余离线检查并行完成 ⇒ **未撞工具调用上限**；⇒ **12/12 全 200**（45.1–175.6s，无一触到 1860s 边界）。
-> ⑥ ⚠️ **§陷阱 41 / 53 瘦身**：本轮把 12-01 的内联快照正文换成 12-02 的精简版。
-> ⑦ ⚠️ **本轮新踩：`check_token_consistency.py` 用沙盒 `python3` 跑会崩**
->    （`ModuleNotFoundError: No module named 'flask'` ⇒ **Traceback 里一条判据输出都没有**
->    ⇒ 极易误判成「KB 索引坏了」而白查）⇒ **凡 import proxy 模块的脚本一律 `/usr/bin/python3`**
->    ⇒ 已写进标准序列与共享 pitfalls。
+> ⑤ ⚠️ **爬取耗时 5m11s**（0 抓取）⇒ 与姊妹 KB 同窗口并发 ⇒ 常态区间，**无需处置**。
+> ⑥ ⭐ **e2e 探针按「编排铁律」在轮次最开始起跑**（11:01，与爬虫同时）
+>    ⇒ 其余离线检查并行完成 ⇒ **未撞工具调用上限**。
+> ⑦ 📌 **本轮无新增脚本/文档新增物** ⇒ 收尾核验只需 `git status` + `ls-files --others` 两条。
 
 **历史快照正文已全部移出本文件**（11-18 起）——
 完整历史见 **`references/crawl-state-index.md`**（快照索引 + 每轮要点），
