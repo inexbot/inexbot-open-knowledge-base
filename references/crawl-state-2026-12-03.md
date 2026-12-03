@@ -104,7 +104,7 @@ unified diff 只有 **3 处视角措辞**（姊妹：「本 KB（`inexbot`）」
 | 2 | `check_index_hygiene.py` | 零宽 **0** / 空标题 **0** / 空 snippet 34（上游空目录页）/ 幻影 token 可达 **0** / 旧 API 可达 **0** | 0 |
 | 3 | `check_retrieval_chain.py` | **静默降级(==800) = 0**；短正文 4 条 = 伺服报警占位页（61–71 B）；异常 False | 0 |
 | 4 | `check_proxy_health.py` | open **944** / 姊妹 **562**，均 `loaded=True`（floor 判据） | 0 |
-| 5 | `check_e2e_request.py` | 见 §四 | 0 |
+| 5 | `check_e2e_request.py` | **12/12 全 200**，耗时 **42.1–176.0s**，**无一触到 1860s 边界** | 0 |
 | 6 | `check_proxy_env.py --units` | 5 个变量四处 sha12 逐项一致，`HERMES_TIMEOUT` = 1800 ✅ | 0 |
 | 6b | `check_url_to_index_key.py` | **94/94** 反查命中，800 字静默降级 = 0 | 0 |
 | 6c | `check_citation_links.py` | **60/60 全 200**，404 = 0，网络错误 = 0（cjk 池 586） | 0 |
@@ -118,7 +118,9 @@ unified diff 只有 **3 处视角措辞**（姊妹：「本 KB（`inexbot`）」
 
 ## 四、e2e 探针结果
 
-见 §五 与 `/tmp/e2e-open-20261203.log`（本 KB 专用文件名，与姊妹的
+**12/12 全 200**（42.1–176.0s，无一触到 1860s 边界）⇒ 连续第 **23** 天 502 = 0。
+
+日志：`/tmp/e2e-open-20261203.log`（本 KB 专用文件名，与姊妹的
 `/tmp/e2e-inexbot-2026-12-03.log` **不覆盖** ✅）。
 
 ## 五、journal 按进程切片（PID 2016323，2026-11-20 11:04:53 起）

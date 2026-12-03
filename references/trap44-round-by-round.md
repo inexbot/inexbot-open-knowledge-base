@@ -51,6 +51,22 @@
   「exit 0 但输出全空」静默超时）⇒ 再次印证 §陷阱 30 判据不变：
   **push 后必须查远端**（`merge-base --is-ancestor` = IN remote ✅），**不能因为 exit 0 就当成功**。
 
+### 12-03 现场（4 处，泄漏全在已跟踪文件上，连续第二轮）
+
+- `Last run` = **`ok`**（无 `error:`），本轮第 0 步 `check_round_recovery.py` 报 **FAIL**，
+  `git status -sb` 显示 **4 处已跟踪**文件被改：
+  `SKILL.md` / `references/crawl-state-index.md` /
+  `references/shared-proxy-service-pitfalls.md` / `references/trap44-round-by-round.md`。
+- `git ls-files --others --exclude-standard` = **0** ⇒ **连续第二轮**泄漏全在已跟踪文件上
+  ⇒ 再次印证 §陷阱 52「版本号一致不能证明没泄漏」；**两条判据（`git status` + `ls-files --others`）都必须查**。
+- 逐条读 `git diff` 确认内容全部有效：`+` 侧共 **67 行**，唯二的「奇数反引号」是**成对的 markdown 围栏**
+  （`> ``` `）⇒ **无半截行事故** ⇒ **不重写** ⇒ `git add -A` + commit `8c7119e`。
+- ⚠️ 本轮 **HTTPS push 复现「exit 0 但输出全空」静默超时**（§陷阱 30 的隐蔽变体）
+  ⇒ `merge-base --is-ancestor` = **NOT in remote** ⇒ 直接切 **SSH 通道** ⇒ 一次成功
+  （`76766b5..26546fc`）⇒ `merge-base` 复核 **两个 commit 均 IN remote** ✅。
+- 💡 **SSH push 不会更新 `origin/main` 追踪引用** ⇒ `git status -sb` 会显示假象的 `[ahead 2]`
+  ⇒ 用 `git update-ref refs/remotes/origin/main <sha>` 修正（11-29 已记录，本轮再次验证）。
+
 ---
 
 ## 二、逐轮现场细节

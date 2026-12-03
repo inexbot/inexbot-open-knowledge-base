@@ -797,7 +797,7 @@ URL→index-key 反查 **94/94**、引用链接实网 **60/60 可达**、`check_
 共享文件**两库 53 sections 对齐但 sha1 不同**（diff 仅 3 处**视角措辞** ⇒ §陷阱 49 假分歧 ⇒ 保留本库）；
 结构自检 OK、回归测试两方向全绿；
 journal 按进程切片（PID 2016323）：`Unknown key` / HTTP 500 / HTTP 502 / `RELOAD FAILED` /
-`Traceback` **全 0**；HTTP 200 = 430 / 404 = 154（**全是外部扫描器**）；
+`Traceback` **全 0**；HTTP 200 = 430 / 404 = 154（**全是外部扫描器**）；e2e **12/12 全 200**（42.1–176.0s）；
 姊妹 KB 探针日志用 `/tmp/e2e-inexbot-*.log`、本 KB 用 `/tmp/e2e-open-20261203.log`
 → **本轮无互相覆盖** ✅）。
 
