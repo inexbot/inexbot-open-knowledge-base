@@ -1,7 +1,7 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.47.0
+version: 1.48.0
 last_verified: 2026-12-02
 author: Hermes Agent
 license: MIT
@@ -760,6 +760,15 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 「差异数整齐地等于条目数」= 字段名/结构取错的指纹（§陷阱 18）。
 2026-11-16 本 skill 实测：inexbot 0 处不一致、inexbot-open 0 处不一致 → PASS）。
 
+> ⚠️ **必须用 `/usr/bin/python3` 跑它** —— 它 `import` proxy 模块 ⇒ 需要 flask，
+> 沙盒 `python3` 没装 ⇒ **直接 `ModuleNotFoundError: No module named 'flask'`**
+> （2026-12-02 现场踩到：标准序列第 10 步用 `python3` 跑 ⇒ 崩在 import 阶段，
+> Traceback 里**看不到任何判据输出**，很容易误以为「检查失败」而去改 KB）。
+> ⇒ **凡是会 import proxy 模块的脚本，一律 `/usr/bin/python3`**：
+> `check_token_consistency.py` / `check_retrieval_chain.py` / `check_url_to_index_key.py` /
+> `check_citation_links.py` / `check_reload_timer.py`。
+> 💡 **快速自检**：脚本里出现 `spec.loader.exec_module(mod)` / `import hermes-skill-proxy` ⇒ 就该上 `/usr/bin/python3`。
+
 **⚠️ 本 skill 自己的反查脚本务必复用 proxy 的 slug 契约（陷阱 34，第 6 次复发）**：
 任何「反查 md 文件」的脚本**必须**用 `crawler.slugify()` 或 proxy 的 `_md_slug_candidates()`，
 **绝不自己重写** —— 手写会漏掉 `lstrip("/")` + `rstrip(".html")` →
@@ -808,6 +817,10 @@ journal 按进程切片（PID 2016323）：`Unknown key` / HTTP 500 / HTTP 502 /
 > ⑤ ⭐ **e2e 探针按「编排铁律」在轮次最开始起跑**（11:00:53，与爬虫同时）
 >    ⇒ 其余离线检查并行完成 ⇒ **未撞工具调用上限**；⇒ **12/12 全 200**（45.1–175.6s，无一触到 1860s 边界）。
 > ⑥ ⚠️ **§陷阱 41 / 53 瘦身**：本轮把 12-01 的内联快照正文换成 12-02 的精简版。
+> ⑦ ⚠️ **本轮新踩：`check_token_consistency.py` 用沙盒 `python3` 跑会崩**
+>    （`ModuleNotFoundError: No module named 'flask'` ⇒ **Traceback 里一条判据输出都没有**
+>    ⇒ 极易误判成「KB 索引坏了」而白查）⇒ **凡 import proxy 模块的脚本一律 `/usr/bin/python3`**
+>    ⇒ 已写进标准序列与共享 pitfalls。
 
 **历史快照正文已全部移出本文件**（11-18 起）——
 完整历史见 **`references/crawl-state-index.md`**（快照索引 + 每轮要点），
@@ -1400,6 +1413,15 @@ python3 $SK/scripts/check_proxy_health.py
 #       否则会撞上工具调用次数上限导致探针跑不完 —— 见下方「编排铁律」一节
 /usr/bin/python3 $SK/scripts/check_e2e_request.py
 ```
+
+> ⚠️ **「必须 `/usr/bin/python3`」适用于所有 import proxy 模块的脚本** ——
+> `check_token_consistency.py` / `check_retrieval_chain.py` / `check_url_to_index_key.py` /
+> `check_citation_links.py` / `check_reload_timer.py`。
+> 沙盒 `python3` **没装 flask** ⇒ 用它跑会**崩在 import 阶段**，
+> Traceback 里**一条判据输出都没有** ⇒ 极易误判成「KB 坏了」而白排查（2026-12-02 现场）。
+> 💡 **自检**：脚本里有 `spec.loader.exec_module(mod)` ⇒ 就该上 `/usr/bin/python3`。
+> 不 import proxy 的（`check_crawl_state.py` / `check_index_hygiene.py` / `check_proxy_health.py` /
+> `check_proxy_env.py` / `check_proxy_staleness.py` / `check_md_reachability.py`）用 `python3` 即可。
 
 > 💡 **第 2 步以前每次都要手写**（10-29 三修之后一直没自动化守卫），
 > 10-31 已固化成 `scripts/check_index_hygiene.py`。

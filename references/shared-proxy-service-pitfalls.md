@@ -3044,4 +3044,30 @@ wc -c SKILL.md          # 字节数（中文虚高约 3 倍）⚠️ 别拿它�
 > ⇒ **通则：自己写的「存在性检查」报出一批缺失时，先怀疑检查脚本的路径拼接**，
 > 再怀疑自己刚做的删除（§陷阱 26 / 40 的家族）。
 > ✅ 正确写法：`os.path.exists(os.path.join(skill_dir, m))`，且 `m` 不要重复带前缀。
+>
+> #### 🔴 **补充（2026-12-02 实测）：凡 `import` proxy 模块的检查脚本，必须用 `/usr/bin/python3`**
+>
+> 沙盒 `python3` **没装 flask** ⇒ 用它跑 `check_token_consistency.py` 会
+> **崩在 import 阶段**：
+>
+> ```
+> ModuleNotFoundError: No module named 'flask'
+>   File ".../check_token_consistency.py", line 44, in check
+>     spec.loader.exec_module(mod)
+> ```
+>
+> ⚠️ **这个失败形态极具误导性**：Traceback 里**一条判据输出都没有** ——
+> 看不到「token 级不一致 = N」这类结论行 ⇒ 很容易误判成
+> **「KB 索引坏了」/「内存与磁盘分叉了」**而去查 KB（纯属白查）。
+>
+> ⇒ **判据**：脚本里出现 `spec.loader.exec_module(mod)` / `import hermes-skill-proxy`
+> ⇒ **必须 `/usr/bin/python3`**（它有 flask / requests）。
+>
+> | 脚本类别 | 用哪个 python3 |
+> |---|---|
+> | `import` proxy 模块（`check_token_consistency.py` / `check_retrieval_chain.py` / `check_url_to_index_key.py` / `check_citation_links.py` / `check_reload_timer.py`） | **`/usr/bin/python3`**（沙盒 `python3` 无 flask） |
+> | 纯数据处理（`check_crawl_state.py` / `check_index_hygiene.py` / `check_proxy_health.py` / `check_proxy_env.py` / `check_proxy_staleness.py` / `check_md_reachability.py`） | `python3` 即可 |
+>
+> 💡 **一劳永逸的自检**：`grep -l "exec_module\|hermes-skill-proxy" scripts/*.py`
+> ⇒ 命中的全部要用 `/usr/bin/python3` 跑。
 

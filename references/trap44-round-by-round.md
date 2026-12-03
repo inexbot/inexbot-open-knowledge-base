@@ -35,6 +35,22 @@
 > 但若姊妹那种「SKILL.md 一字未改、只有 references 泄漏」的情形发生，版本号判据照样假绿）
 > ⇒ **主判据永远只有 `git status --short` + `git ls-files --others` 两者都空**。
 
+### 12-02 现场（3 处，泄漏全在已跟踪文件上）
+
+- `Last run` = **`ok`**（无 `error:`），本轮第 0 步 `check_round_recovery.py` 报 **FAIL**，
+  `git status -sb` 显示 3 处**已跟踪**文件被改：
+  `SKILL.md` / `references/cron-round-recovery-playbook.md` /
+  `references/shared-proxy-service-pitfalls.md`。
+- `git ls-files --others --exclude-standard` = **0** ⇒ **本轮无未跟踪新增物**
+  （与 11-26 / 11-30 那轮不同，那两轮漏的是 `??` 新增物）。
+  ⇒ **两种泄漏形态都会发生** ⇒ 判据必须**两条都查**。
+- 逐条读 `git diff` 确认内容全部有效：**无半截行事故**
+  （`+` 侧短行全是 markdown 引用符 `>`，无「只有 `-` 没有 `+`」的段落前半截）
+  ⇒ **不重写** ⇒ `git add -A` + commit `0773e40` + push。
+- ⚠️ 本轮 **HTTPS push 正常**（`timeout 100` → `660c2ad..0773e40`，未复现 12-01 的
+  「exit 0 但输出全空」静默超时）⇒ 再次印证 §陷阱 30 判据不变：
+  **push 后必须查远端**（`merge-base --is-ancestor` = IN remote ✅），**不能因为 exit 0 就当成功**。
+
 ---
 
 ## 二、逐轮现场细节
