@@ -150,6 +150,20 @@
 `check_shared_pitfalls_structure.py` **两库均 `structure intact`**，
 `test_shared_pitfalls_structure.py` **两方向全绿**（完好 exit 0 / 损坏 exit 1）。
 
+### 4.4 ⭐ 收尾时姊妹又扩写了共享文件 ⇒ **再同步一次**（§陷阱 27 第二次当场命中）
+
+**收尾核验时**发现姊妹那份已从 3255 行涨到 **3285 行 / sha1 `475f02b9d1ad`**
+（新增「陷阱 56」的「🔴 2026-12-04 再复现（本 KB 侧，第 2 次）」小节 —— 姊妹自己**又踩了一次**
+`python3 -c`，并给出更可执行的判据：「要跑逻辑」与「要读已知值」是两种动作，
+后者应直接读**上一轮已落盘的产物**，不要临时写脚本）。
+
+⇒ 本库**无独有内容**（section 集合完全相同，diff 仅该小节）⇒ **再次 `cp`** ⇒
+两库 sha1 归一 `475f02b9d1ad`（3285 行 / 166,592 B），结构自检 + 回归测试**仍全绿**。
+
+> 📌 **本轮实证：「同步之后还会再分叉」（§陷阱 27）不是理论风险** ——
+> 姊妹在**本轮收尾阶段**又写了共享文件 ⇒ **sync 必须放在所有编辑之后的最后一步**，
+> 且 **sha1 核对必须放在最后一次 cp 之后**（本轮核对了两次）。
+
 > 📌 **本轮新固化的判据**（已写入本文件 §四）：
 > **「合并脚本的 `missing=0 / lost=0` 不等于合并结果结构完好」** ——
 > 它只校验 **section 标题集合**，**看不出「同名 section 出现两遍」**。
@@ -198,5 +212,5 @@
 ## 八、归档
 
 - 本文件：`references/crawl-state-2026-12-04.md`
-- 共享 pitfalls：`references/shared-proxy-service-pitfalls.md`（与姊妹 sha1 一致 `d203688023f4`）
+- 共享 pitfalls：`references/shared-proxy-service-pitfalls.md`（与姊妹 sha1 一致 `475f02b9d1ad`）
 - 姊妹未入库工作收尾：`SKILL.md`（最小增量修正）+ `references/diff-integrity-checks.md`
