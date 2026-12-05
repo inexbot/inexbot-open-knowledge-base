@@ -686,7 +686,8 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 2. 切到 `references/vitepress-v2-alpha-migration.md` 模板（位于姊妹 skill `inexbot-knowledge-base/references/`，含 sitemap.xml 替代 + `<h1>` 提取 + slugify 字节截断）。
 3. **不要**改 sitemap 之前先确认它能用：`curl -sI https://open.inexbot.com/sitemap.xml` 应返回 200 + 非空（v1.x 不一定有 sitemap，可能需要 fallback 到 `__VP_HASH_MAP__` 的 keys 作 link 源 + 试访问每条 `/{hash_key}.md`）。
 
-历史快照与基线值（534 → 552 → 636 → 715 → 721 → 795 → 797 → 799 → 817 → 832）见 `references/crawl-state-index.md`（含每轮要点摘要与全部快照文件清单）。
+历史快照与基线值（534 → 552 → 636 → 715 → 721 → 795 → 797 → 799 → 817 → 832 → 944）
+见 `references/crawl-state-index.md`（含每轮要点摘要与全部快照文件清单）。
 
 姊妹 KB 完整诊断与 patch 模板见 `~/.hermes/skills/productivity/inexbot-knowledge-base/references/vitepress-v2-alpha-migration.md`。
 
@@ -784,38 +785,37 @@ AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗
 **最新一轮爬取快照**见 `references/crawl-state-2026-12-04.md`
 （**944 稳态（IDENTICAL，连续第 8 天逐字节持平）**：index.json **3,123,265 bytes**（与 12-03 / 12-02 /
 12-01 / 11-30 / 11-29 / 11-28 **逐字节相同**）、locale zh=**588** / en=178 / kr=178；
-**网络抓取次数 = 0**（日志 `✓` 行数 0；`raw/` 最新 mtime 仍是 **11-27 11:08**，非今天）
-⇒ **上游零变更**，纯缓存命中；耗时 **5m02.5s**（944/944 成功，失败 0）、无 `.tmp` 残留；姊妹 KB **565**；
+**网络抓取次数 = 0**（`raw/` 最新 mtime 仍是 **11-27 11:08**）⇒ **上游零变更**，纯缓存命中；
+耗时 **5m02.5s**（944/944 成功，失败 0）；姊妹 KB **565**；
 **标准序列全绿** —— index_hygiene（零宽 0、空标题 0、幻影 token 可达 0、旧 API 可达 0）/
 retrieval_chain（**静默降级 ==800 = 0**，短正文 4 条 = 伺服报警占位页 61–71 B，属上游本来就短）/
 proxy_health（open **944** / 姊妹 **565**，均 loaded=True，floor 判据）/
-check_proxy_env --units（5 个变量四处 sha12 逐项一致，`HERMES_TIMEOUT` = 1800 ✅）/
-check_proxy_staleness（线上 PID **2164824** 源码 == HEAD `b9def11` → NOT stale，无需 restart）/
+check_proxy_env --units（5 变量四处 sha12 一致，`HERMES_TIMEOUT` = 1800 ✅）/
+check_proxy_staleness（线上 PID **2164824** == HEAD `b9def11` → NOT stale，无需 restart）/
 check_reload_timer（重载链存活；**内存 944 == 磁盘 944** → 已重载，下次 **12:21:06**）/
-md 可达性 **944/944** + 姊妹 565/565；token 级一致性 **PASS**（两库各 0 处不一致）；
-URL→index-key 反查 **94/94**、引用链接实网 **60/60 可达**、`check_url_forms` **VERDICT: DUAL**（不改代码）；
-共享文件**两库 56 sections / sha1 归一 `475f02b9d1ad`**（姊妹新增陷阱 54/55/56 ⇒ 本库无独有 section
+md 可达性 **944/944** + 姊妹 565/565；token 级一致性 **PASS**；
+URL→index-key 反查 **94/94**、引用链接实网 **60/60 可达**、`check_url_forms` **DUAL**（不改代码）；
+共享文件两库 sha1 归一 `475f02b9d1ad`（姊妹新增陷阱 54/55/56 ⇒ 本库无独有 section
 ⇒ 按 §陷阱 31 **cp 姊妹版**；**收尾时姊妹又扩写 ⇒ 再同步一次**，§陷阱 27 当场命中）；
 结构自检 OK、回归测试两方向全绿；
-journal 按进程切片（PID 2164824）：`Unknown key` / HTTP 500 / HTTP 502 / `Traceback` **全 0**；HTTP 200 = 23；
-e2e **12/12 全 200**（44.7–277.8s）；姊妹 KB 探针日志用 `/tmp/e2e-inexbot-*.log`、
-本 KB 用 `/tmp/e2e-open-20261204.log` → **本轮无互相覆盖** ✅）。
+journal（PID 2164824）：`Unknown key` / HTTP 500 / HTTP 502 / `Traceback` **全 0**；HTTP 200 = 23；
+e2e **12/12 全 200**（44.7–277.8s）；姊妹 KB 探针日志 `/tmp/e2e-inexbot-*.log`、
+本 KB `/tmp/e2e-open-20261204.log` → **本轮无互相覆盖** ✅）。
 
 > 📌 **本轮要点**（完整分析见快照 §二）：
-> ① 🔴 **§陷阱 44 第十三次在本库复现**（逐轮明细见 `references/trap44-round-by-round.md`）。
->    上一轮（12-03）`Last run = **ok**`，报告写「遗留：无」⇒ 独立核验实测 **2 处未入库**
->    （` M SKILL.md` + `?? references/diff-integrity-checks.md`，**含 1 处未跟踪**）
->    ⇒ 内容全部有效（**无半截行事故**）⇒ 只做**最小增量修正**后 `git add -A` 入库。
-> ② ⭐ **合并脚本的 `missing=0 / lost=0` ≠ 结构完好**：姊妹重排「陷阱 29」位置
->    ⇒ 合并产出**同名 section 两遍**（DUPLICATE_HEADING）⇒ 按 §陷阱 31 **改走 `cp`**；
->    动手前已核验「本库实质独有行 = 0、无独有 section」⇒ cp 不丢知识。
-> ③ ⚠️ **§陷阱 41 / 53 字符预算红线**：开跑时 SKILL.md **98,891 字符**，余量仅 **1,109**
->    ⇒ 本轮快照块仍按**等长替换**⇒ **下一轮必须先瘦身再写快照**。
-> ④ 📌 **本轮全程零 proxy restart**：内容维度（内存 944 == 磁盘 944，已重载）
->    + 代码维度（staleness 行为等价）⇒ 不需要 restart；且**未打断姊妹 KB 的探针**。
-> ⑤ ⭐ **e2e 探针按「编排铁律」在轮次最开始起跑**（11:01，与爬虫同时）
+> ① 🔴 **§陷阱 44 第十三次复现**（逐轮明细见 `references/trap44-round-by-round.md`）：
+>    上一轮（12-03）`Last run = **ok**`、报告写「遗留：无」⇒ 独立核验实测 **2 处未入库**
+>    （含 1 处 `??`）⇒ 内容有效（**无半截行事故**）⇒ 最小增量修正后 `git add -A` 入库。
+> ② ⭐ **合并脚本 `missing=0 / lost=0` ≠ 结构完好** ⇒ 写盘后必须跑结构自检；
+>    报 `DUPLICATE_HEADING` 且本库无独有 section ⇒ **直接 cp 姊妹**（§陷阱 31）。
+> ③ 🔴 **姊妹 agent 在我目录留下「孤儿浓缩版」**（954 行 / 27.24% / 陷阱编号全错位）
+>    ⇒ **三方比对**识破 ⇒ 备份 + `git checkout --` 恢复 ⇒ 零知识损失。
+>    详见 **`references/shared-file-sync-integrity.md`**。
+> ④ ⚠️ **§陷阱 41 / 53 字符预算红线**：SKILL.md 逼近 100,000 上限
+>    ⇒ 快照块按**等长替换**（逐轮明细留 references/）⇒ **下一轮必须先瘦身再写快照**。
+> ⑤ 📌 **本轮全程零 proxy restart**（内存==磁盘 + 代码行为等价）⇒ 未打断姊妹 KB 的探针。
+> ⑥ ⭐ **e2e 探针按「编排铁律」在轮次最开始起跑**（11:01，与爬虫同时）
 >    ⇒ 其余离线检查并行完成 ⇒ **未撞工具调用上限**；**12/12 全 200**（44.7–277.8s）。
-> ⑥ 📌 **本轮新增物 = 1**（姊妹新建 `references/diff-integrity-checks.md`）⇒ 收尾须逐个核验入库。
 
 **历史快照正文已全部移出本文件**（11-18 起）——
 完整历史见 **`references/crawl-state-index.md`**（快照索引 + 每轮要点），
@@ -838,9 +838,6 @@ e2e **12/12 全 200**（44.7–277.8s）；姊妹 KB 探针日志用 `/tmp/e2e-i
 > 本轮开跑时 **96,929 字符 / 156,800 字节 / 2,427 行**（距上限仅剩 3,071）。
 > **这个上限会被每轮的「最新一轮要点」重新吃回来 ⇒ 必须每轮做增量瘦身。**
 > **规则/判据/陷阱一律留在 SKILL.md，只有「某一轮跑成了什么样」属于会话细节，放 references/。**
-
-> 📌 **两条跨轮通用要点**（细节在 references/ 里）：
-> ① **姊妹 KB 与本 KB 的 e2e 探针若写同一个日志文件**（`/tmp/e2e-<日期>.log`）→
 >    两边都用 `>` 打开 → **输出互相覆盖、无法归因** ⇒ 日志文件名**必须带 KB 名后缀**
 >    （本 KB 用 `/tmp/e2e-open-<日期>.log`）。
 > ② **姊妹 KB 的 `verify_kb.py` 不能当本库的验收标准** —— 她是 zh-only 且 md:index = 1:1；
@@ -1956,8 +1953,6 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 
 > 🔴 **§陷阱 44 在本库再次复现（2026-11-23 实测）—— 升级为「轮次第 0 步硬动作」**
 > **11-22 那轮 `Last run = ok`（无 `error:`），报告写「遗留：无」，独立核验实测有 2 处未入库**：
->
-> ```
 >  M SKILL.md                                        ← 上一轮点名的「§陷阱 44」新增段
 >  M references/shared-proxy-service-pitfalls.md      ← 上一轮点名的「§陷阱 44」新增 section
 > ```
@@ -2009,9 +2004,9 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > 不碰未跟踪文件** ⇒ 报告点名的 `??` 新增物**每轮都被漏掉**。
 > ⇒ **收尾一律用 `git add -A`**；核验时 `git ls-files --others --exclude-standard`
 > **必须为空**（这一步专门抓「新增物漏 add」）。
-> 🔴 **2026-11-26 → 12-01：已连续九轮复现**（11-21 的 5 处 / 11-22 的 2 处 /
+> 🔴 **2026-11-26 → 12-04：已连续十轮复现**（11-21 的 5 处 / 11-22 的 2 处 /
 > 11-23 的 4 处 / 11-24 的 2 处 / 11-25 的 7 处 / 11-26 的 1 处 / 11-27 的 6 处 /
-> 11-28 的 3 处 / 11-29 的 4 处 / **11-30 的 4 处**）。
+> 11-28 的 3 处 / 11-29 的 4 处 / 11-30 的 4 处 / **12-04 的 2 处**）。
 > ⚠️ **连续三轮 `Last run` = `ok` 仍漏**（11-28 / 11-29 / 11-30）⇒
 > **不是偶发，是结构性缺陷** ⇒ **第 0 步三连核验必须无条件执行**
 > （见 `references/cron-round-recovery-playbook.md` §三）。
@@ -2186,7 +2181,7 @@ sha1sum ~/.hermes/skills/productivity/{inexbot,inexbot-open}-knowledge-base/refe
 > 只做**单向或反向补齐**，不主动重写。
 >
 > 🔴 **「姊妹 agent 在我目录里的改动」≠「姊妹的规范版」——必须三方比对**（2026-12-04 实测）：
-> 姊妹 agent 重构共享文件时，可能把**中间产物**写进**我的目录**，
+> 姊妹 agent 重构共享文件时可能把**中间产物**写进**我的目录**，
 > 而把**完整版**写进**她自己**的仓库 ⇒ 若我直接 `git add -A` 提交 ⇒ **丢 73% 共享知识**。
 > **判据（三方比对，缺一不可）**：
 > ① 姊妹**工作树** sha1 vs 姊妹 **`HEAD`** sha1 ⇒ 两者相同 ⇒ 她**已收敛**；
@@ -2196,6 +2191,10 @@ sha1sum ~/.hermes/skills/productivity/{inexbot,inexbot-open}-knowledge-base/refe
 > **处置**：`cp` 到 `/tmp/` 备份（**不要 `rm`**，policy 会拦）→ `git checkout --` 恢复规范版。
 > 2026-12-04 实例：孤儿产物 954 行 / 27.24% 内容 / 57 个陷阱标题全错位 / 触发 `EMPTY_SECTION`
 > ⇒ 被 `check_shared_pitfalls_structure.py` 抓到（**守卫脚本不是摆设**）。
+> ⚠️ 另：**合并脚本的 `missing=0 / lost=0` ≠ 结构完好**（它只看标题集合，
+> **查不出「同名 section 出现两遍」**）⇒ 写盘后**必须**跑结构自检；
+> 报 `DUPLICATE_HEADING` 且本库无独有 section ⇒ **直接 `cp` 姊妹**，不要调合并参数。
+> 完整判据与命令见 **`references/shared-file-sync-integrity.md`**。
 >
 > ⚠️ 相关：姊妹 KB 的 agent 会直接改**本 skill 的 SKILL.md**（见姊妹那份 §陷阱 13）——
 > 看到 `_warning: ... was modified by sibling subagent` 时，
