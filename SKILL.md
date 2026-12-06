@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.49.0
-last_verified: 2026-12-03
+version: 1.50.0
+last_verified: 2026-12-05
 author: Hermes Agent
 license: MIT
 metadata:
@@ -782,36 +782,37 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-05.md`
-（**944 稳态（IDENTICAL，连续第 9 天逐字节持平）**：index.json **3,123,265 bytes**（与 12-04 / 12-03 /
-12-02 / 12-01 / 11-30 / 11-29 **逐字节相同**）、locale zh=**588** / en=178 / kr=178；
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-06.md`
+（**944 稳态（IDENTICAL，连续第 10 天逐字节持平）**：index.json **3,123,265 bytes**（与 12-05 / 12-04 /
+12-03 / 12-02 / 12-01 / 11-30 / 11-29 **逐字节相同**）、locale zh=**588** / en=178 / kr=178；
 **网络抓取次数 = 0**（`raw/` 最新 mtime 仍是 **11-27 11:08**）⇒ **上游零变更**，纯缓存命中；
-耗时 **5m31.9s**（944/944 成功，失败 0）；姊妹 KB **565**；
+耗时 **5m11.4s**（944/944 成功，失败 0）；姊妹 KB **565**；
 **标准序列全绿** —— index_hygiene（零宽 0、空标题 0、幻影 token 可达 0、旧 API 可达 0）/
-retrieval_chain（**静默降级 ==800 = 0**，短正文 4 条 = 伺服报警占位页 61–71 B，属上游本来就短）/
+retrieval_chain（**静默降级 ==800 = 0**，短正文 4 条 = 伺服报警占位页 61–71 B）/
 proxy_health（open **944** / 姊妹 **565**，均 loaded=True，floor 判据）/
 check_proxy_env --units（5 变量四处 sha12 一致，`HERMES_TIMEOUT` = 1800 ✅）/
 check_proxy_staleness（线上 PID **2164824** == HEAD `b9def11` → NOT stale，无需 restart）/
-check_reload_timer（重载链存活；**内存 944 == 磁盘 944** → 已重载，下次 **13:21:22**）/
+check_reload_timer（重载链存活；**内存 944 == 磁盘 944** → 已重载，下次 **14:21:37**）/
 md 可达性 **944/944** + 姊妹 565/565；token 级一致性 **PASS**；
 URL→index-key 反查 **94/94**、引用链接实网 **60/60 可达**、`check_url_forms` **DUAL**（不改代码）；
 共享文件两库 **IDENTICAL**（sha1 归一 `475f02b9d1ad`）⇒ **本轮无需 cp**；
 结构自检 OK、回归测试两方向全绿；
-journal（PID 2164824）：`Unknown key` / HTTP 500 / HTTP 502 / `Traceback` **全 0**；HTTP 200 = 49；
-e2e **12/12 全 200**（37.7–112.8s）；姊妹 KB 探针日志 `/tmp/e2e-2026-12-05.log`、
-本 KB `/tmp/e2e-open-20261205.log` → **本轮无互相覆盖** ✅）。
+journal（PID 2164824）：`Unknown key` / HTTP 500 / HTTP 502 / `Traceback` **全 0**；HTTP 200 = 77；
+e2e **12/12 全 200**；姊妹 KB 探针日志 `/tmp/e2e-20261206.log`、
+本 KB `/tmp/e2e-open-20261206.log` → **本轮无互相覆盖** ✅）。
 
-> 📌 **本轮要点**（完整分析见快照 §三）：
-> ① 🔴 **§陷阱 44 第十四次复现**（逐轮明细见 `references/trap44-round-by-round.md` §九）：
->    上一轮（12-04）`Last run = **ok**`、报告写「遗留：无」⇒ 独立核验实测 **2 处未入库**
->    （含 1 处 `??`）⇒ 内容有效 ⇒ 核验后 `git add -A` 入库（`753dd3c`）。
-> ② ⭐ **`git diff` 配平 ≠ 没重复**：未入库的 `SKILL.md` 里同一 section **出现两遍**
->    （12-04 的 patch「插入」而非「替换」）⇒ **对新增 section 标题做 `grep -c` 计数校验**。
-> ③ 📌 **字符预算回到安全区**：去重后 SKILL.md **99,191 字符**（< 100,000 上限，余量 809）
->    ⇒ 仍需每轮瘦身。
+> 📌 **本轮要点**（完整分析见快照 §三 / §四）：
+> ① 🔴 **§陷阱 44 第十五次复现**：上一轮（12-05）`Last run = **ok**`、报告写「已核验干净」
+>    ⇒ 独立核验实测 **2 处未入库**（`SKILL.md` + `cron-completion-discipline.md`）
+>    ⇒ 内容有效 ⇒ 核验后 `git add -A` 入库；**未跟踪文件 = 0**（本轮无新增物漏 add）。
+> ② ⭐⭐ **「标题计数校验」判据的假阳性形态**：判据「N > M ⇒ 重复块」会**把每一轮新增
+>    heading 都误报**（新增天然满足 N=1 > M=0）⇒ **正确判据是「同一 heading 在工作树出现 > 1 次」**
+>    ⇒ 详见快照 §四（已固化修正版）。
+> ③ 📌 **字符预算**：SKILL.md **99,197 字符**（< 100,000，余量 803）⇒ 仍需瘦身。
 > ④ 📌 **本轮全程零 proxy restart**（内存==磁盘 + 代码行为等价）⇒ 未打断姊妹 KB 的探针。
-> ⑤ ⭐ **e2e 探针按「编排铁律」在轮次最开始起跑**（11:01，与爬虫同时）
->    ⇒ 其余离线检查并行完成 ⇒ **未撞工具调用上限**；**12/12 全 200**（37.7–142.5s）。
+> ⑤ 📌 **本轮自己的失误**：收尾阶段手滑写了一次 `python3 -c`（被 policy 拦）⇒ §陷阱 56 复现。
+> ⑥ ⭐ **e2e 探针按「编排铁律」在轮次最开始起跑**（11:01，与爬虫同时）
+>    ⇒ 其余离线检查并行完成 ⇒ **未撞工具调用上限**；**12/12 全 200**。
 
 **历史快照正文已全部移出本文件**（11-18 起）——
 完整历史见 **`references/crawl-state-index.md`**（快照索引 + 每轮要点），
@@ -1956,21 +1957,26 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > ⚠️ **`git diff --stat` 显示 32 增 / 32 删、完全配平 ⇒ 看着像正常改写**，
 > 但「加一份扩写 + 没删原文」同样会配平 ⇒ **diff 配平看不出重复**。
 >
-> ⇒ **判据（任何 patch 之后都要做）**：对**本轮新增/修改的 section 标题**做计数校验：
+> ⇒ **判据（任何 patch 之后都要做）**：对**本轮新增/修改的 section 标题**做计数校验 ——
+> **真重复 = 同一标题在工作树里出现 > 1 次**（⚠️ 不是「N > M」：新增天然满足 N=1 > M=0
+> ⇒ 那写法会把每轮新增 heading 都误报，本轮实测 **7 个假阳性**）。
 >
-> ```bash
-> # 工作树里出现 N 次，HEAD 里出现 M 次 ⇒ 必须 N == M（各一次）
-> grep -c '<section 标题>' SKILL.md
-> git show HEAD:SKILL.md | grep -c '<section 标题>'
-> ```
+> | 观测 | 判读 | 动作 |
+> |---|---|---|
+> | 工作树 **N > 1**（且 HEAD 也存在） | 🔴 **真重复块** | 删多余那份 + 把它独有的句子贴回幸存版 |
+> | 工作树 **N = 1**、HEAD **M = 0** | ✅ **合法新增** | 不动 |
+> | 工作树 **N = 1**、HEAD **M ≥ 1** | ✅ 数量一致 | 不动 |
 >
-> N > M ⇒ **重复块** ⇒ 删掉多余的那份，**并把它独有的句子贴回幸存版本**（零知识损失）。
-> ⇒ 配套：`references/trap44-round-by-round.md` §九（12-05 现场明细）。
+> ⚠️ 扫标题时**必须跳过代码围栏内的 `#`**（shell 注释）⇒ 否则产生假 heading。
+> ⇒ 实现与推导见快照 `references/crawl-state-2026-12-06.md` §四；
+> 配套：`references/trap44-round-by-round.md` §九、
+> `references/cron-completion-discipline.md`「`git diff` 配平 ≠ 没有重复 section」。
 >
 > ⚠️ **与「姊妹 agent 孤儿产物」事故（12-04）的区别**：
 > 12-04 是**姊妹把中间产物写进我目录**（外部污染）；
 > 12-05 是**我自己上一轮的 patch 写出重复块**（自身写入缺陷）。
-> ⇒ **两者都靠「两份比对」发现**：前者比「姊妹工作树 vs 姊妹 HEAD」，后者比「我工作树 vs 我 HEAD」。
+> ⇒ **两者都靠「比对」发现**，但比对对象不同：前者比「姊妹工作树 vs 姊妹 HEAD」，
+> 后者比「我工作树 vs 我 HEAD」。
 
 > **⇒ 轮次第 0 步（读完上一轮待办之后）必须先跑的三条**：
 >
