@@ -41,7 +41,7 @@
 | 14 | `test_shared_pitfalls_structure.py` | ✅ PASS（完好样本 exit 0 + 损坏样本 exit 1，双方向） |
 | 15 | `diff_shared_pitfalls.py` | ✅ **IDENTICAL**（sha1 归一 `475f02b9d1ad`）⇒ 本轮无需 cp |
 | 16 | journal（按 PID 2164824 切片） | ✅ `Unknown key`=0 / HTTP 500=0 / HTTP 502=0 / `Traceback`=0；HTTP 200=**77** |
-| 17 | e2e `check_e2e_request.py` | ✅ **12/12 全 200** |
+| 17 | e2e `check_e2e_request.py` | ✅ **12/12 全 200**（45.4–112.8s） |
 
 ## 三、🔴 §陷阱 44 第十五次复现 —— 但本轮**没有**新增未入库物
 
