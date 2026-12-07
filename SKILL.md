@@ -508,7 +508,10 @@ systemd-analyze verify /tmp/probe-fixed.service 2>&1 | grep probe-fixed
 curl http://localhost:8643/health
 ```
 
-正常返回（inexbot-open 当前应约为 **944** 篇：自 2026-08-25 起连续 7 次稳态 721 后，2026-09-29 zh sidebar +74 涨到 795，2026-10-01 再 +2 涨到 797，2026-10-10 再 +2 涨到 799，2026-10-18→11-13 连续 24 次持平，2026-11-14 zh +18 涨到 817，**2026-11-18 zh +15 涨到 832**（新增 17 页 —— Python 示例 8 + 「控制器报错码」分章节目录 7 + 上游改名 2 —— `raw/` 有 17 个文件在 11-18 11:03 被真正抓取，**是真实上游增长**）；**11-18 → 11-26 连续 9 次持平 832**（11-25 现场验证：`raw/` 最新 mtime 仍是 11-18 11:03，**网络抓取次数 = 0**）；**2026-11-27 zh +112 涨到 944** ⭐（**上游重构 `05.JSON-协议` 目录**：`04.dev-rt`(73) 改名 `05.dev-rt`(72) + 新增 `04.dev-wk`(83)，`01.RTL-22.07` 49→69、`02.RTL-24.03` 78→80、`03.RTL-25.01` 80→87 —— `raw/` 与 `md/` 各有 187 个文件在 11-27 11:08 被真正抓取，**是真实上游增长**；旧 `04.dev-rt` 路径实网已 404 ⇒ **改名确凿**，旧 md/raw 变死缓存，不在 index ⇒ 无副作用）；en/kr 长期稳态 178；`inexbot` 约 **562** 篇（11-19 起从 560 涨到 561；**2026-11-25 再涨到 562** —— 姊妹 KB 当天抓了 1 个新页「web 协作示教系统操作手册」，`raw/` 有文件在 11-25 11:04 被真正抓取，**是真实上游增长**）：
+正常返回（inexbot-open 当前 **944** 篇；en/kr 长期稳态 178；姊妹 KB `inexbot` **565** 篇）：
+
+> 📌 **944 的由来**（2026-11-27，**真实上游增长**）：上游重构 `05.JSON-协议` 目录 —— `04.dev-rt`(73) 改名 `05.dev-rt`(72) + 新增 `04.dev-wk`(83)，zh 476→588；`raw/` 与 `md/` 各 187 个文件在 11-27 11:08 被真正抓取。旧 `04.dev-rt` 路径实网已 404 ⇒ **改名确凿**，旧 md/raw 成死缓存（不在 index ⇒ 无副作用）。
+> 完整演进链（534→552→636→715→721→795→797→799→817→832→944）见 `references/crawl-state-index.md`。
 
 > ⚠️ **注意内存/磁盘的时差**：proxy 每 5h 自动重载索引 ⇒ 爬完的那一刻
 > `/health` 仍显示**旧值**（本轮：磁盘 944 / 内存 832，下次自动重载 13:06:34）。
@@ -520,7 +523,7 @@ curl http://localhost:8643/health
 > **`references/proxy-health-baseline-semantics.md`**。
 
 ```json
-{"status":"ok","indexes":{"inexbot":{"docs":562,"loaded":true},"inexbot-open":{"docs":944,"loaded":true}}}
+{"status":"ok","indexes":{"inexbot":{"docs":565,"loaded":true},"inexbot-open":{"docs":944,"loaded":true}}}
 ```
 
 > 历史基线快照见 `references/crawl-state-index.md`（含完整演进链与每轮要点）。
@@ -672,7 +675,7 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 
 ### open.inexbot.com 是 i18n 站点 — 必须遍历 locales
 
-站点的 `__VP_SITE_DATA__` 中 `themeConfig.sidebar` 在 **`locales.root`、`locales.en`、`locales.kr`** 等多个 locale 下（每个 locale 一份 sidebar 副本），而不是顶层。如果只看顶层 `themeConfig`，会得到 0 条链接、索引出 0 篇文章。crawler.py 已修复：合并所有 locale 的 sidebar 后去重，实际预期 **799** 条（zh 443 自 2026-10-10 起停止增长：2026-08-25 稳态 721 → 2026-09-29 +74 涨到 795 → 2026-10-01 +2 涨到 797 → 2026-10-10 +2 涨到 799 → 2026-10-18/19/21/22 连续 4 次持平；en/kr 长期稳定 178；2026-10-22 现场验证）。历史快照见 references/：534（2026-07-18）、552（2026-07-26）、636（2026-07-31）、715（2026-08-21）、**721（2026-08-25）**、**795（2026-09-29）**、**797（2026-10-01）**、**799（2026-10-10 起，10-18/19/21 三次持平）**。
+站点的 `__VP_SITE_DATA__` 中 `themeConfig.sidebar` 在 **`locales.root`、`locales.en`、`locales.kr`** 等多个 locale 下（每个 locale 一份 sidebar 副本），而不是顶层。如果只看顶层 `themeConfig`，会得到 0 条链接、索引出 0 篇文章。crawler.py 已修复：合并所有 locale 的 sidebar 后去重，实际预期 **944** 条（zh 588 / en 178 / kr 178；zh 自 2026-11-27 起 588 稳态）。
 
 如果以后又出现「爬取 0 页」或想要逐步排查，参考 `references/vitepress-i18n-sidebar-diagnosis.md` —— 里面有完整的诊断命令和正确的 sidebar 提取代码片段。
 
@@ -782,35 +785,21 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-06.md`
-（**944 稳态（IDENTICAL，连续第 10 天逐字节持平）**：index.json **3,123,265 bytes**（与 12-05 / 12-04 /
-12-03 / 12-02 / 12-01 / 11-30 / 11-29 **逐字节相同**）、locale zh=**588** / en=178 / kr=178；
-**网络抓取次数 = 0**（`raw/` 最新 mtime 仍是 **11-27 11:08**）⇒ **上游零变更**，纯缓存命中；
-耗时 **5m11.4s**（944/944 成功，失败 0）；姊妹 KB **565**；
-**标准序列全绿** —— index_hygiene（零宽 0、空标题 0、幻影 token 可达 0、旧 API 可达 0）/
-retrieval_chain（**静默降级 ==800 = 0**，短正文 4 条 = 伺服报警占位页 61–71 B）/
-proxy_health（open **944** / 姊妹 **565**，均 loaded=True，floor 判据）/
-check_proxy_env --units（5 变量四处 sha12 一致，`HERMES_TIMEOUT` = 1800 ✅）/
-check_proxy_staleness（线上 PID **2164824** == HEAD `b9def11` → NOT stale，无需 restart）/
-check_reload_timer（重载链存活；**内存 944 == 磁盘 944** → 已重载，下次 **14:21:37**）/
-md 可达性 **944/944** + 姊妹 565/565；token 级一致性 **PASS**；
-URL→index-key 反查 **94/94**、引用链接实网 **60/60 可达**、`check_url_forms` **DUAL**（不改代码）；
-共享文件两库 **IDENTICAL**（sha1 归一 `475f02b9d1ad`）⇒ **本轮无需 cp**；
-结构自检 OK、回归测试两方向全绿；
-journal（PID 2164824）：`Unknown key` / HTTP 500 / HTTP 502 / `Traceback` **全 0**；HTTP 200 = 77；
-e2e **12/12 全 200**（45.4–112.8s）；姊妹 KB 探针日志 `/tmp/e2e-20261206.log`、
-本 KB `/tmp/e2e-open-20261206.log` → **本轮无互相覆盖** ✅）。
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-07.md`
+（**944 稳态**：index.json **3,123,265 bytes**、locale zh=588 / en=178 / kr=178；
+**网络抓取次数 = 0** ⇒ 上游零变更，纯缓存命中；标准序列全绿；e2e **12/12 全 200**。
+完整数据与逐项判读见该快照文件。）
 
 > 📌 **本轮要点**（完整分析见快照 §三 / §四）：
-> ① 🔴 **§陷阱 44 第十五次复现**：上一轮（12-05）`Last run = **ok**`、报告写「已核验干净」
->    ⇒ 独立核验实测 **2 处未入库**（`SKILL.md` + `cron-completion-discipline.md`）
->    ⇒ 内容有效 ⇒ 核验后 `git add -A` 入库；**未跟踪文件 = 0**（本轮无新增物漏 add）。
-> ② ⭐⭐ **「标题计数校验」判据的假阳性形态**：判据「N > M ⇒ 重复块」会**把每一轮新增
->    heading 都误报**（新增天然满足 N=1 > M=0）⇒ **正确判据是「同一 heading 在工作树出现 > 1 次」**
->    ⇒ 详见快照 §四（已固化 `check_heading_dups.py` + 4 方向回归测试）。
-> ③ 📌 **字符预算**：SKILL.md **99,702 字符**（< 100,000，余量 298）⇒ **下轮必须先瘦身**。
-> ④ 📌 **本轮全程零 proxy restart**（内存==磁盘 + 代码行为等价）⇒ 未打断姊妹 KB 的探针。
-> ⑤ 📌 **本轮自己的失误**：收尾阶段手滑写了一次 `python3 -c`（被 policy 拦）⇒ §陷阱 56 复现。
+> ① ⭐ **字符预算治理**：12-06 快照要求「下轮必须先瘦身」⇒ 本轮把 SKILL.md 的
+>    **会话细节**（增长演进链、历史快照正文）移入 `references/`，**99,745 → 98,968 字符**。
+> ② 📌 **§陷阱 44 第十六次复现**：上一轮（12-06）`Last run = ok`、报告写「已核验干净」
+>    ⇒ 本轮独立核验实测 **4 处未入库**（`SKILL.md` + `diff-integrity-checks.md` +
+>    `trap44-round-by-round.md` + **未跟踪** `guard-script-verification.md`）
+>    ⇒ 内容有效 ⇒ 核验后 `git add -A` 入库。
+> ③ 📌 **「提交前先核验每个新增物」的机制**：本轮新增物 `guard-script-verification.md`
+>    是**未跟踪**文件 ⇒ `git add -u` 会漏掉 ⇒ 必须 `git add -A`（§陷阱 44 的根因）。
+
 
 **历史快照正文已全部移出本文件**（11-18 起）——
 完整历史见 **`references/crawl-state-index.md`**（快照索引 + 每轮要点），
@@ -1976,6 +1965,8 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > 守卫脚本入库前**必须造一个「本该 FAIL」的样本**并确认它 FAIL，
 > 否则「硬编码导致从不扫描目标」这类缺陷会连同脚本一起入库，
 > **而守卫看起来是绿的**（本轮实测：合成样本上跑，它去扫了真仓库）。
+> 📌 **通用方法论（守卫脚本的可参数化 + 回归测试三方向 + 可复用模板）见
+> `references/guard-script-verification.md`** —— 适用于本 skill 的**所有**守卫脚本。
 >
 > ⚠️ **与「姊妹 agent 孤儿产物」事故（12-04）的区别**：
 > 12-04 是**姊妹把中间产物写进我目录**（外部污染）；
