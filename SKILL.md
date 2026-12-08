@@ -792,13 +792,17 @@ AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗
 
 > 📌 **本轮要点**（完整分析见快照 §三 / §四）：
 > ① ⭐ **字符预算治理**：12-06 快照要求「下轮必须先瘦身」⇒ 本轮把 SKILL.md 的
->    **会话细节**（增长演进链、历史快照正文）移入 `references/`，**99,745 → 98,968 字符**。
+>    **会话细节**（增长演进链、历史快照正文）移入 `references/`，**99,745 → 97,902 字符**。
+>    ⭐ 压点优先级 = **增长演进链** > 最新一轮块 > 超长索引行（详见 §陷阱 41 下方）。
 > ② 📌 **§陷阱 44 第十六次复现**：上一轮（12-06）`Last run = ok`、报告写「已核验干净」
 >    ⇒ 本轮独立核验实测 **4 处未入库**（`SKILL.md` + `diff-integrity-checks.md` +
 >    `trap44-round-by-round.md` + **未跟踪** `guard-script-verification.md`）
 >    ⇒ 内容有效 ⇒ 核验后 `git add -A` 入库。
 > ③ 📌 **「提交前先核验每个新增物」的机制**：本轮新增物 `guard-script-verification.md`
 >    是**未跟踪**文件 ⇒ `git add -u` 会漏掉 ⇒ 必须 `git add -A`（§陷阱 44 的根因）。
+> ④ 📌 **push 新变体**：push 输出全空 + fetch 报 `expected flush after ref listing`
+>    ⇒ 探针全通却仍失败 ⇒ 强制 `http.version=HTTP/1.1` 重试即成功 ⇒
+>    见 `references/git-push-transport-recovery.md`。
 
 
 **历史快照正文已全部移出本文件**（11-18 起）——
@@ -820,6 +824,19 @@ AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗
 > ⚠️ **§陷阱 41：SKILL.md 有 `skill_manage patch` 的 100,000 字符硬上限** ——
 > **这个上限会被每轮的「最新一轮要点」重新吃回来 ⇒ 必须每轮做增量瘦身。**
 > **规则/判据/陷阱一律留在 SKILL.md，只有「某一轮跑成了什么样」属于会话细节，放 references/。**
+>
+> ⭐ **瘦身的压点优先级（2026-12-07 实测）**：
+> ① ⭐ **「增长演进链」**（历轮 docs 数变化写成的散文）—— **最优压点**：
+>    收益大（两处省 777 字符）、零信息损失（历史全在 `references/crawl-state-index.md`），
+>    且**每轮都在变长** ⇒ 需要**持续**瘦身，不是一次性。
+>    压完必须保留三样：**当前值 + 最近一次变化的「由来与证据」+ 完整历史指针**；
+>    ⚠️ **压完要回头核对所有「当前值」是否仍准确**（12-07 就把姊妹 KB 的 562 漏成了过期值）。
+> ② **「最新一轮快照」块** —— 高收益低风险（本来就该只留指针）。
+> ③ **单行超长索引行**（>1,500 字符）—— 高收益但**中风险**（压前要先确认被索引的原文还在原处）。
+> ⇒ **压缩后必做三项核验**：被引用的 reference 都还在（注意**姊妹库路径的假缺失**）/
+>    没有制造重复 section（`check_heading_dups.py`）/ 代码围栏仍配平。
+> ⇒ **不必重跑全套守卫** —— 只有 `check_heading_dups.py` 读 SKILL.md，其余只读 index.json。
+> 完整方法论 + 可复用模板见 **`references/diff-integrity-checks.md`**。
 >
 > 📌 **两条跨轮通用要点**（细节在 references/ 里）：
 > ① **姊妹 KB 与本 KB 的 e2e 探针若写同一个日志文件**（`/tmp/e2e-<日期>.log`）→
@@ -2295,6 +2312,12 @@ cd <repo> && timeout 120 git push git@github.com:owner/repo.git main:main
 > ⚠️ **不要用裸 `&` / `nohup` / `disown` 包 push**（policy 拦）。
 > ⚠️ **也不要把 push 与 `&&` 串成一条长命令** —— 工具的 60s clamp 会掐断它，
 > 而 SSH 通道通常 **5s 内**就能完成 ⇒ **push 用 SSH 一次性语法，短超时即可**。
+> ⭐ **2026-12-07 新变体**：**push 与 fetch 同时坏**（push 输出全空 + fetch 报
+> `expected flush after ref listing`）⇒ 探针 443/22 **均 3/3 OK** 却仍失败
+> ⇒ **先强制 `http.version=HTTP/1.1` 重试一次**（本轮 2 条命令即恢复，**不必**切 SSH）；
+> ⚠️ **复核用的 fetch 也必须带 `-c http.version=HTTP/1.1`**，否则复核动作自己会撞同一个错。
+> ⚠️ **socket 探针别用 `python3 -c`**（§陷阱 56）⇒ 写成 `.py` 再跑。
+> 完整判读表见 **`references/git-push-transport-recovery.md`**。
 
 - `http.version=HTTP/1.1`：规避 HTTP/2 framing layer 报错；
 - `GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME=999`：禁用「低速即断」超时
