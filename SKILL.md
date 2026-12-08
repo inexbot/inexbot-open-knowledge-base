@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.50.0
-last_verified: 2026-12-05
+version: 1.51.0
+last_verified: 2026-12-08
 author: Hermes Agent
 license: MIT
 metadata:
@@ -62,11 +62,12 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 > ⚠️ 但 `process(poll)` 的 timeout 也会被 clamp（见下），**推荐改用 `execute_code` 里的
 > `os.kill(pid, 0)` + `time.sleep(15)` 循环**（2026-10-01 / 2026-11-27 两轮验证有效）。
 
-> ⚠️ Hermes 工具坑（2026-08-28 / 2026-08-30 cron 现场验证）：
-> - `terminal(wait, ...)` 的 `timeout` 参数会被静默 clamp 到 **60s**（不论传多大）。
-> - **`process(poll, timeout=N)` 也被 clamp 到 ~60s**（2026-08-30 验证：连续 poll `timeout=180/300/600` 都在 ~1-3s 返回，uptime 仅前进 1-2 秒——和 `wait` 同样的 60s clamp）。最初说 `poll` 尊重 timeout 的判断是错的，必须修正。
-> - 后台启动后第一帧返回的 `exit_code=0` 是误导——它不代表进程完成，只表示启动成功。要看实际状态必须再调一次 `process(poll)` 或 `process(log)`。
-> - 长任务（爬取 797 页 ≈ 2:50 单独跑 / 4:54 跟姊妹 KB 并发争 CPU；详见 `references/crawl-state-2026-09-29.md`）整个周期不要靠 `poll`/`wait` 等待——它们都会强制中断代理主循环。
+> ⚠️ Hermes 工具坑（cron 现场验证，多轮复现）：
+> - `terminal(wait, ...)` 与 **`process(poll, timeout=N)` 的 timeout 都被静默 clamp 到 ~60s**
+>   （不论传多大；poll 实测 `timeout=180/300/600` 都在 ~1-3s 返回，uptime 仅前进 1-2 秒）。
+>   ⇒ **最初说「poll 尊重 timeout」的判断是错的，已修正。**
+> - 后台启动后第一帧返回的 `exit_code=0` 是误导——它只表示启动成功，不代表进程完成。
+> - 长任务整个周期不要靠 `poll`/`wait` 等待——它们会强制中断代理主循环。
 >
 > **对策：直接走 shell 看进程存活 + 文件 mtime，不要靠 Hermes 进程 API 等长任务。**
 >
@@ -90,13 +91,28 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 >
 > 2026-08-30 验证：crawler 实际 2:45 完成，`wait_pid.py` 每 10s 一行 `[Ns] still running` 滚到 `[Ns] crawler exited` 然后正常退出，全过程零等待浪费。
 >
-> 2026-10-01 验证：等价方案是直接在 `execute_code` 沙盒里写 `os.kill(pid, 0)` + `time.sleep(15)` 循环，配合 `subprocess.check_output(["ps", "-p", ...])` 看 etime——同样能绕开 Hermes 进程 API 的 60s clamp，且**省一次 process/log 调用的延迟**（不 spawn `wait_pid.py` 子进程，直接在自己的 Python 里循环）。如果 agent 当下有 `execute_code` 工具且愿意在沙盒里循环，这种 inline 方案比 `wait_pid.py` 更省事；纯 terminal 时代则仍走 `wait_pid.py`。
+> **等价 inline 方案**（`execute_code` 沙盒里写 `os.kill(pid, 0)` + `time.sleep(15)` 循环，
+> 配 `subprocess.check_output(["ps", "-p", ...])` 看 etime）——同样绕开 60s clamp，
+> 且**省一次 process/log 调用的延迟**；有 `execute_code` 工具时比 `wait_pid.py` 更省事。
 >
-> 2026-10-22 验证 + **新坑**：后台任务若写成 `terminal(background=true, command="/tmp/run_open_crawl.sh > /tmp/open-crawl-YYYYMMDD.log 2>&1")`（输出重定向进文件），事后 `process(action="log")` 返回的是 **空 output**（`total_lines: 0`）——Hermes 只跟踪它自己 spawn 的那层进程的 pipe，管道已被重定向截断。**要看爬取输出直接 `tail -20 /tmp/open-crawl-YYYYMMDD.log`**，别指望 `process(log)`。
+> **新坑**：后台任务若写成 `terminal(background=true, command="/tmp/run_open_crawl.sh > /tmp/open-crawl-YYYYMMDD.log 2>&1")`
+> （输出重定向进文件），事后 `process(action="log")` 返回 **空 output**（`total_lines: 0`）——
+> Hermes 只跟踪它自己 spawn 的那层进程的 pipe，管道已被重定向截断。
+> ⇒ **看爬取输出直接 `tail -20 /tmp/open-crawl-YYYYMMDD.log`**，别指望 `process(log)`。
 >
-> 2026-10-22 验证 + 小坑：`write_file` 写 `/tmp/run_open_crawl.sh` 时若返回 `_warning: modified by sibling subagent ... but this agent never read it`——同名 cron 脚本被另一个 KB 的并发 cron 写过。同内容覆盖无害，但**两个 KB 的 cron 若共用同名 `/tmp` 脚本，互相覆盖是真实风险**，建议各自用带日期/库名后缀的文件名。
+> **小坑**：`write_file` 写 `/tmp/run_open_crawl.sh` 若返回 `_warning: modified by sibling subagent ...`
+> —— 同名 cron 脚本被另一个 KB 的并发 cron 写过。同内容覆盖无害，但
+> **两个 KB 的 cron 若共用同名 `/tmp` 脚本，互相覆盖是真实风险**
+> ⇒ 各自用**带日期/库名后缀**的文件名。
 >
-> 2026-10-10 验证 + **关键坑**：用 `ps -p <pid> -o %CPU` 看 crawler 进度**不可靠**——`crawler.py` 是被 `/bin/bash -lic "set +m; python3 .../crawler.py"` 这种 wrapper shell 包起来的，ps 的 `%CPU`/`%MEM`/`STAT` 列取的是**父 bash 进程**（永远是 `Ss` 状态、`%CPU≈0.0`），不是 python 子进程。判定「crawler 仍在跑」只能看 **PID 存活 + etime 在前进**；CPU% 永远是 0%，看着像进程死了但实际没死。正确判活：`os.kill(pid, 0)` 不抛 `ProcessLookupError` 即存活；用 `etime` 列（HH:MM:SS）确认已运行时间在单调增加。要看子进程实际 CPU 用量，得 `ps --ppid <pid>` 或 `pstree -p <pid>`，但通常没必要——进程没崩 + mtime 还在动就 OK。
+> **关键坑：用 `ps -p <pid> -o %CPU` 看 crawler 进度不可靠**——`crawler.py` 被
+> `/bin/bash -lic "set +m; python3 .../crawler.py"` 这种 wrapper shell 包起来，
+> ps 的 `%CPU`/`%MEM`/`STAT` 取的是**父 bash 进程**（永远 `Ss` 状态、`%CPU≈0.0`），
+> 不是 python 子进程。判定「crawler 仍在跑」**只能看 PID 存活 + etime 在前进**；
+> CPU% 永远是 0%，看着像进程死了但实际没死。
+> 正确判活：`os.kill(pid, 0)` 不抛 `ProcessLookupError` 即存活；用 `etime` 列确认已运行时间单调增加。
+> 要看子进程实际 CPU 用量，得 `ps --ppid <pid>` 或 `pstree -p <pid>`，但通常没必要——
+> 进程没崩 + mtime 还在动就 OK。
 >
 > 2026-10-18 验证 + **policy 升级**：`/bin/bash -lic 'set +m; exec python3 .../crawler.py'` 这种 **wrapper shell 本身**会被本地 security policy 拦下（标 `shell command via -c/-lc flag`）——`terminal(background=true, command="/bin/bash -lic '...'")` 一帧就 `approval_required`。**正确启动姿势**（2026-10-18 起强制）：
 >
@@ -514,7 +530,7 @@ curl http://localhost:8643/health
 > 完整演进链（534→552→636→715→721→795→797→799→817→832→944）见 `references/crawl-state-index.md`。
 
 > ⚠️ **注意内存/磁盘的时差**：proxy 每 5h 自动重载索引 ⇒ 爬完的那一刻
-> `/health` 仍显示**旧值**（本轮：磁盘 944 / 内存 832，下次自动重载 13:06:34）。
+> `/health` 仍可能显示**旧值**（若本轮内容变了而重载窗口未到）。
 > **这是正常重载窗口，不是故障** —— 判据看 `check_reload_timer.py` 是否报 `[FAIL]`。
 > ⚠️ **`check_proxy_health.py` 的基线不要往上 patch 到新值**：它判的是 `docs >= baseline`，
 > patch 上去后「内存还没重载」就会被误报成故障（exit 1）且**会一直红到下次重载**（最长 5h）
@@ -785,21 +801,19 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-07.md`
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-08.md`
 （**944 稳态**：index.json **3,123,265 bytes**、locale zh=588 / en=178 / kr=178；
 **网络抓取次数 = 0** ⇒ 上游零变更，纯缓存命中；标准序列全绿；e2e **12/12 全 200**。
 完整数据与逐项判读见该快照文件。）
 
-> 📌 **本轮要点**（完整分析见快照 §三 / §四）：
-> ① ⭐ **字符预算治理**：12-06 快照要求「下轮必须先瘦身」⇒ 本轮把 SKILL.md 的
->    **会话细节**（增长演进链、历史快照正文）移入 `references/`，**99,745 → 97,902 字符**。
+> 📌 **上一轮（12-07）要点**（完整分析见 12-07 快照 §三 / §四）：
+> ① ⭐ **字符预算治理**：把 SKILL.md 的**会话细节**移入 `references/`，**99,745 → 97,902 字符**。
 >    ⭐ 压点优先级 = **增长演进链** > 最新一轮块 > 超长索引行（详见 §陷阱 41 下方）。
-> ② 📌 **§陷阱 44 第十六次复现**：上一轮（12-06）`Last run = ok`、报告写「已核验干净」
->    ⇒ 本轮独立核验实测 **4 处未入库**（`SKILL.md` + `diff-integrity-checks.md` +
->    `trap44-round-by-round.md` + **未跟踪** `guard-script-verification.md`）
+> ② 📌 **§陷阱 44 第十六次复现**：12-06 `Last run = ok`、报告写「已核验干净」
+>    ⇒ 12-07 独立核验实测 **4 处未入库**（含 **未跟踪** 的 `guard-script-verification.md`）
 >    ⇒ 内容有效 ⇒ 核验后 `git add -A` 入库。
-> ③ 📌 **「提交前先核验每个新增物」的机制**：本轮新增物 `guard-script-verification.md`
->    是**未跟踪**文件 ⇒ `git add -u` 会漏掉 ⇒ 必须 `git add -A`（§陷阱 44 的根因）。
+> ③ 📌 **「提交前先核验每个新增物」的机制**：新增物是**未跟踪**文件 ⇒ `git add -u` 会漏掉
+>    ⇒ 必须 `git add -A`（§陷阱 44 的根因）。
 > ④ 📌 **push 新变体**：push 输出全空 + fetch 报 `expected flush after ref listing`
 >    ⇒ 探针全通却仍失败 ⇒ 强制 `http.version=HTTP/1.1` 重试即成功 ⇒
 >    见 `references/git-push-transport-recovery.md`。
@@ -867,12 +881,8 @@ find ~/.hermes/kb/inexbot-open/md -maxdepth 1 -type f -name '*.md' \
 
 ### 姊妹 KB cron 与本 skill 同窗口并发：CPU 争抢没想象的那么严重
 
-2026-09-29 现场：姊妹 KB `inexbot-knowledge-base` 与本 skill 都在 11:00 CST 启动爬取，本 skill 耗时 **4:54**（vs 历史稳态 ~2:45 的 1.78 倍），于是被总结为「并发争 CPU 显著拖慢」。
-
-2026-10-10 现场二次验证：同样 11:00 同窗口并发跑（启动时 ps 已看到姊妹 KB crawler pid 1591263 在 91.8% CPU 跑 `doc.inexbot.com`），本 skill 仍 **3:16** 完成——与单跑稳态 3:00 几乎一致。
-
 **结论**：
-- 09-29 的 1.78 倍耗时是**极端情况**（可能是两 KB 同窗口同时进入 sidebar 解析 + 早期密集抓取页面的高 CPU 段；或当时机器本身已经在跑其他重负载）。
+- 09-29 的 1.78 倍耗时是**极端情况**（两 KB 同窗口同时进入 sidebar 解析 + 早期密集抓取页面的高 CPU 段；或当时机器本身已在跑其他重负载）。
 - 10-10 验证常态下并发影响仅 **5-10%**——两 crawler 大部分时间是网络 IO bound，CPU 占用错峰。
 - **不要为了避免并发争 CPU 而刻意错开两个 KB 的 cron 调度**。两 cron 同窗口 11:00 是 OK 的，省运维复杂度。如遇到再次出现 1.5x+ 慢，再单独排查（先看当时机器其他负载，再考虑错峰）。
 - 真正稳的判据：crawler 仍能 `< 5min` 完成 → 一切正常；超时到 ~6min+ 才考虑并发拖慢。
@@ -1145,7 +1155,7 @@ curl http://localhost:8643/health   # 确认 docs 数量是新的
 python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/check_proxy_health.py
 ```
 
-会输出两个 KB 的 docs 数、loaded 状态、对比预期基线（inexbot-open floor = **832**；
+会输出两个 KB 的 docs 数、loaded 状态、对比预期基线（inexbot-open floor = **944**；
 inexbot = **562**；2026-11-27 起改为 **floor + target** 双阈值判据 ——
 「内存落后于磁盘」是**正常重载窗口**，不再报 DIFF）。不一致时 exit code = 1，
 方便 cron 检测失败。同理 `curl .../health` 单独跑、纯 stdout、不带 pipe，也没事。
@@ -1356,14 +1366,12 @@ python3 $SK/scripts/check_proxy_env.py --units # 确认新环境变量真的到�
 
 ### `sudo systemctl restart hermes-skill-proxy && curl /health` 在同一条命令里会假性失败
 
-2026-08-25 cron 现场验证：把重启和健康检查链在同一条 terminal 命令里
+2026-08-25 / 08-28 cron 现场验证：把重启和健康检查链在同一条 terminal 命令里
 （`sudo systemctl restart hermes-skill-proxy && sleep 2 && curl -s http://localhost:8643/health`）
 直接拿到 `exit_code=7`（Failed to connect to host）。原因：systemd 重启
-发出后到 socket 实际 listen 之间还有几百毫秒到 1–2 秒的窗口；sleep 2 不一定够。
-
-2026-08-28 cron 现场二次验证：`sleep 5` 仍然不够（仍 Connection refused），`sleep 8` 才稳定通过。窗口宽度跟机器负载、systemd 版本有关，`sleep N` 是个脆弱对策。
-
-2026-10-01 cron 现场补充：本次重启后立即连 `urllib.request.urlopen`，首次就 200 OK（总耗时 ~4s），看起来启动窗口比 08-25 / 08-28 短得多。推测原因是当时**没有姊妹 KB 与本 skill 同窗口爬取在跑**——CPU 空闲让 systemd 启动更快。说明窗口宽度**与系统负载直接相关**，不是 systemd 的固定延迟。负载轻时窗口可低至几百毫秒；负载重（cron 并发爬取）时窗口可达 5-8s+。
+发出后到 socket 实际 listen 之间还有几百毫秒到 1–2 秒的窗口；`sleep 5` 仍不够，`sleep 8` 才稳定通过。
+**窗口宽度跟机器负载、systemd 版本有关**（10-01 实测：负载轻时首连即 200，负载重时可达 5-8s+），
+⇒ `sleep N` 是个脆弱对策。
 
 **唯一稳定对策**：直接跑 `scripts/check_proxy_health.py`——脚本内部已经有 retry / 较宽松的 timeout，能跨过启动窗口（无论负载高低都稳）。如果非要裸 curl，分**两条独立命令**——先 `sudo systemctl restart hermes-skill-proxy`，再独立 `sleep 8 && curl -s http://localhost:8643/health`，不要链在同一条 `&&` 里。
 
@@ -1473,7 +1481,7 @@ python3 $SK/scripts/check_proxy_health.py
 > /usr/bin/python3 $SK/scripts/check_citation_links.py --probe-both-forms   # 判定上游 URL 路由档位
 > ```
 > **为什么它不可省**：**引用链接 404 是一类「表层全绿」的静默故障** ——
-> `/health` 绿灯、检索链路 PASS、索引完整性 PASS、crawler 报「832/832 成功」，
+> `/health` 绿灯、检索链路 PASS、索引完整性 PASS、crawler 报「944/944 成功」，
 > **但用户点回答末尾的每个链接都是 404**（共享 pitfalls §陷阱 39）。
 > ⇒ **只有实网打一次链接才抓得到**，其余 8 步全绿也替代不了。
 > 本库版按**本库 URL 语义**移植（明文中文 key → `quote(path, safe="/")`、
