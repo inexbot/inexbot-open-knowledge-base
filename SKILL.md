@@ -54,7 +54,7 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 >
 > ⭐ **2026-11-27 实测：耗时与「网络抓取页数」成正比，不与「总页数」成正比** ——
 > 本轮 **944 页 / 187 页真实抓取**耗时 **8m02.7s**（远超 ~300s 上限）；
-> 而近几轮 **832 页 / 0 抓取**（全缓存命中）只要 ~3m20s。
+> 而全缓存命中（0 抓取）只要 ~3m20s。
 > ⇒ **只要「本轮有 > 100 页需要真实抓取」（上游大规模改名/新增），就预期 > 5 分钟 ⇒ 必须后台**。
 > ⇒ 前台跑必然被截断（且**前台被 kill 后爬取不完整**，比跑慢更糟）。
 >
@@ -95,8 +95,8 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 > 配 `subprocess.check_output(["ps", "-p", ...])` 看 etime）——同样绕开 60s clamp，
 > 且**省一次 process/log 调用的延迟**；有 `execute_code` 工具时比 `wait_pid.py` 更省事。
 >
-> **新坑**：后台任务若写成 `terminal(background=true, command="/tmp/run_open_crawl.sh > /tmp/open-crawl-YYYYMMDD.log 2>&1")`
-> （输出重定向进文件），事后 `process(action="log")` 返回 **空 output**（`total_lines: 0`）——
+> **新坑**：后台任务若把输出**重定向进文件**（`command="/tmp/run_open_crawl.sh > /tmp/open-crawl-YYYYMMDD.log 2>&1"`），
+> 事后 `process(action="log")` 返回 **空 output**（`total_lines: 0`）——
 > Hermes 只跟踪它自己 spawn 的那层进程的 pipe，管道已被重定向截断。
 > ⇒ **看爬取输出直接 `tail -20 /tmp/open-crawl-YYYYMMDD.log`**，别指望 `process(log)`。
 >
@@ -106,13 +106,10 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 > ⇒ 各自用**带日期/库名后缀**的文件名。
 >
 > **关键坑：用 `ps -p <pid> -o %CPU` 看 crawler 进度不可靠**——`crawler.py` 被
-> `/bin/bash -lic "set +m; python3 .../crawler.py"` 这种 wrapper shell 包起来，
-> ps 的 `%CPU`/`%MEM`/`STAT` 取的是**父 bash 进程**（永远 `Ss` 状态、`%CPU≈0.0`），
-> 不是 python 子进程。判定「crawler 仍在跑」**只能看 PID 存活 + etime 在前进**；
-> CPU% 永远是 0%，看着像进程死了但实际没死。
-> 正确判活：`os.kill(pid, 0)` 不抛 `ProcessLookupError` 即存活；用 `etime` 列确认已运行时间单调增加。
-> 要看子进程实际 CPU 用量，得 `ps --ppid <pid>` 或 `pstree -p <pid>`，但通常没必要——
-> 进程没崩 + mtime 还在动就 OK。
+> wrapper shell 包起来，ps 的 `%CPU`/`%MEM`/`STAT` 取的是**父 bash 进程**
+> （永远 `Ss` 状态、`%CPU≈0.0`），不是 python 子进程。
+> 判定「crawler 仍在跑」**只能看 PID 存活 + etime 在前进**；CPU% 永远是 0%，
+> 看着像进程死了但实际没死。正确判活：`os.kill(pid, 0)` 不抛 `ProcessLookupError` 即存活。
 >
 > 2026-10-18 验证 + **policy 升级**：`/bin/bash -lic 'set +m; exec python3 .../crawler.py'` 这种 **wrapper shell 本身**会被本地 security policy 拦下（标 `shell command via -c/-lc flag`）——`terminal(background=true, command="/bin/bash -lic '...'")` 一帧就 `approval_required`。**正确启动姿势**（2026-10-18 起强制）：
 >
@@ -801,22 +798,19 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-08.md`
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-09.md`
 （**944 稳态**：index.json **3,123,265 bytes**、locale zh=588 / en=178 / kr=178；
 **网络抓取次数 = 0** ⇒ 上游零变更，纯缓存命中；标准序列全绿；e2e **12/12 全 200**。
 完整数据与逐项判读见该快照文件。）
 
-> 📌 **上一轮（12-07）要点**（完整分析见 12-07 快照 §三 / §四）：
-> ① ⭐ **字符预算治理**：把 SKILL.md 的**会话细节**移入 `references/`，**99,745 → 97,902 字符**。
->    ⭐ 压点优先级 = **增长演进链** > 最新一轮块 > 超长索引行（详见 §陷阱 41 下方）。
-> ② 📌 **§陷阱 44 第十六次复现**：12-06 `Last run = ok`、报告写「已核验干净」
->    ⇒ 12-07 独立核验实测 **4 处未入库**（含 **未跟踪** 的 `guard-script-verification.md`）
->    ⇒ 内容有效 ⇒ 核验后 `git add -A` 入库。
-> ③ 📌 **「提交前先核验每个新增物」的机制**：新增物是**未跟踪**文件 ⇒ `git add -u` 会漏掉
->    ⇒ 必须 `git add -A`（§陷阱 44 的根因）。
-> ④ 📌 **push 新变体**：push 输出全空 + fetch 报 `expected flush after ref listing`
->    ⇒ 探针全通却仍失败 ⇒ 强制 `http.version=HTTP/1.1` 重试即成功 ⇒
->    见 `references/git-push-transport-recovery.md`。
+> 📌 **各轮要点（12-07 / 12-08 / 12-09）已全部移入 `references/crawl-state-index.md`
+> 与各轮快照文件** —— SKILL.md 只保留**可执行的判据**，不再堆逐轮会话细节。
+
+> 🔴 **⛔ 收尾纪律（§陷阱 44）**：**「写报告」不是最后一步，「commit + push」才是。**
+> 报告点名的**每个新增物**都必须在 `git log` 里；`git add -u` 会漏掉未跟踪文件 ⇒ 一律 `git add -A`。
+> **收尾后必须逐个核验**：`git status --short` 空 + `git ls-files --others --exclude-standard` 空
+> + `git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main`。
+> ⇒ **第 0 步无条件跑 `scripts/check_round_recovery.py`**（`Last run` 是 `ok` 也必须跑）。
 
 
 **历史快照正文已全部移出本文件**（11-18 起）——
@@ -841,10 +835,12 @@ AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗
 >
 > ⭐ **瘦身的压点优先级（2026-12-07 实测）**：
 > ① ⭐ **「增长演进链」**（历轮 docs 数变化写成的散文）—— **最优压点**：
->    收益大（两处省 777 字符）、零信息损失（历史全在 `references/crawl-state-index.md`），
->    且**每轮都在变长** ⇒ 需要**持续**瘦身，不是一次性。
+>    收益大、零信息损失（历史全在 `references/crawl-state-index.md`），且**每轮都在变长**
+>    ⇒ 需要**持续**瘦身，不是一次性。
 >    压完必须保留三样：**当前值 + 最近一次变化的「由来与证据」+ 完整历史指针**；
->    ⚠️ **压完要回头核对所有「当前值」是否仍准确**（12-07 就把姊妹 KB 的 562 漏成了过期值）。
+>    ⚠️ **压完要回头核对所有「当前值」是否仍准确**
+>    （12-07 把姊妹 KB 的 562 漏成了过期值；**12-08 又查出 3 处过期数值**
+>    —— floor 832→944、写死的内存/磁盘数字、「832/832」示例 ⇒ 均已修正）。
 > ② **「最新一轮快照」块** —— 高收益低风险（本来就该只留指针）。
 > ③ **单行超长索引行**（>1,500 字符）—— 高收益但**中风险**（压前要先确认被索引的原文还在原处）。
 > ⇒ **压缩后必做三项核验**：被引用的 reference 都还在（注意**姊妹库路径的假缺失**）/
@@ -1585,6 +1581,30 @@ python3 $SK/scripts/check_proxy_health.py
 > ⚠️ **本库的目录页 `.html` 形态 404 是正常的** —— 本库走裸路径路由，
 > 目录页的裸路径带**尾斜杠**（`/03.工艺/`）才是正确形态
 > ⇒ 看到「`.html` 404」先确认**该 key 是不是目录页**，**不要**据此认定上游收紧。
+
+> 📌 **第 6e 步（推荐每轮都跑，2026-12-08 新增）**：**快照索引覆盖率** ——
+> ```bash
+> /usr/bin/python3 $SK/scripts/check_snapshot_index_coverage.py > /tmp/cov.txt 2>&1
+> echo "REAL EXIT=$?"; cat /tmp/cov.txt
+> ```
+> **判读**：exit 0 + `[OK] every crawl-state-*.md has an index row` ⇒ 全覆盖；
+> exit 1 + `[FAIL] N snapshot(s) have NO index row` ⇒ **真缺口**（补索引表行）。
+>
+> ⭐⭐ **⚠️ 不要用管道！`| tail` 会吃掉守卫脚本的退出码** —— `$?` 变成 `tail` 的 0，
+> ⇒ **一个 FAIL 的守卫看起来是绿的**。cron 里判定成败一律
+> 「**重定向到文件 + 单独取 `$?`**」（本 skill 的其它守卫脚本同样适用）。
+>
+> ⭐ **为什么必须有它**：「文件还在」≠「还能被找到」——
+> 快照文件在磁盘上、但**索引表里的那一行没了** ⇒
+> 「文件计数 / 行格式 / 被引用即存在」这四问**全绿**，而那个快照**从此没有任何入口**。
+> 姊妹 KB 真实事故：commit `66983e3` 压缩历史行时压掉了 `crawl-state-2026-12-01.md`。
+> **本库 2026-12-08 实测**：移植后第一次跑就查出 **4 个快照无索引行**
+> （含最近两轮 12-07 / 12-08）。
+> ⚠️ **移植时必须改「扫描目标」**：姊妹版扫 `SKILL.md`，
+> **本库的索引表在 `references/crawl-state-index.md`**（11-18 起 SKILL.md 只留指针）
+> ⇒ 直接 cp 会扫错文件、判据完全无效（§陷阱 46）。
+> 完整方法论 + 区间语义 + 两个踩坑见
+> **`references/snapshot-index-coverage-guard.md`**。
 >
 > 📌 **第 7 步（可选，但 proxy 的 .py 有改动时必跑）**：判定线上进程是否**行为上**陈旧
 > ```bash
@@ -1661,9 +1681,17 @@ env / staleness / reload_timer）**在它跑的同时并行做完**，最后再 
 > 💡 **顺带收益**：探针在后台跑时，与姊妹 KB 探针的并发窗口更长，
 > 更容易撞出「随机 502」—— 这正是它存在的意义（timeout 类故障是随机的）。
 >
-> ⚠️ 收尾时若探针**确实没跑完**（被上限截断），**报告里必须写明「N/12 已完成、
-> 剩余未取得」，并写清是哪个查询没跑完** —— 不要含糊成「全过」，也不要含糊成「失败」。
+> ⚠️ **收尾时若探针确实没跑完**（被上限截断），**报告里必须写明「N/12 已完成、
+> 剩余未取得」**，并写清是哪个查询没跑完 —— 不要含糊成「全过」，也不要含糊成「失败」。
 > 下一轮 cron 可在 `/tmp/e2e-<日期>.log` 里看到进度。
+>
+> ⭐ **「长尾」≠ 故障**（2026-12-08 实测）：12 次里有 1 次 **239.8s**，
+> 而同一条查询的另外 3 次只有 100–103s ⇒ **差 2.3 倍**，
+> 但**远低于 proxy 上游 timeout（1800s）**，**未触发 502** ⇒ 判为正常长尾。
+> ⇒ **判据是「有没有 502 / 500」，不是「单次耗时长」**。
+> ⚠️ **反过来**：若客户端 timeout 给小了（< proxy 上游 timeout），
+> 这种长尾会被**客户端先掐断** ⇒ 拿到假 `000`（exit 28）⇒ 误判成故障
+> ⇒ 这正是 §陷阱 22「客户端 timeout 必须 > proxy 上游 timeout」的意义。
 
 ### ⚠️ cron 里**不要用内联脚本**（2026-11-11 实测，三个独立的拦截点）
 
