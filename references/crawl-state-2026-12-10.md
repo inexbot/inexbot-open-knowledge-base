@@ -18,7 +18,7 @@
 
 | 检查 | 结果 |
 |---|---|
-| 端到端 e2e | **见 §四**（后台探针，收尾时回填） |
+| 端到端 e2e | **12/12 全 200**，0×502（耗时见 §四） |
 | journal（按 PID 切片） | `Unknown key`=0 / **HTTP 500=0 / 502=0** / Traceback=0 / HTTP 200=**216** |
 | 索引卫生 | 零宽 0 / 空标题 0 / 幻影 token 可达 0 / 旧 API 可达 0；空 snippet 34（上游空目录页） |
 | 检索链路 | 静默降级(==800)=**0**；短正文 4 条（伺服报警占位页，上游本就 61–71 B） |
@@ -118,8 +118,36 @@
 
 > 探针输出见 `/tmp/e2e-open-2026-12-10.log`（日志文件名带 KB 名后缀，避免与姊妹库互相覆盖）。
 
-**最终结果**：见下方 §五 收尾回填。
+**最终结果：12/12 全部 HTTP 200**（`SUMMARY: 12/12 succeeded`）。
 
-## 五、收尾
+| 查询 | 次数 | 耗时（s） | 状态 |
+|---|---|---|---|
+| C1102 控制器 通讯接口 有哪些 | 4 | 59.1 / 179.0 / 70.1 / 102.9 | **4/4 全 200** |
+| 冲压工艺 手册 参数设置 | 4 | 53.4 / 84.5 / 116.3 / 45.4 | **4/4 全 200** |
+| 示教器 操作手册 功能说明 | 4 | 78.9 / 95.5 / 89.3 / 160.0 | **4/4 全 200** |
 
-（commit / push / 远端核验结果 —— 见本轮报告正文）
+⇒ **最慢一次 179.0s**，远低于 proxy 上游 timeout（1800s）⇒ 无 502/500，
+**也未见「长尾」异常**（12 次里最大/最小 ≈ 3.9×，但绝对值健康）。
+⇒ 客户端 timeout 1860s（> proxy 上游 1800s）设置正确，未产生假 `000`。
+
+日志：`/tmp/e2e-open-2026-12-10.log`（**带 KB 名后缀**，避免与姊妹 KB 的
+`/tmp/e2e-inexbot-2026-12-10.log` 互相覆盖 —— §「两条跨轮通用要点」①）。
+
+## 五、收尾（commit + push 已核验）
+
+| 项 | 结果 |
+|---|---|
+| commit | **`4d86b93`** `docs: add 12-10 crawl snapshot; recover 12-09 uncommitted work; slim SKILL.md char budget` |
+| 变更 | 7 files changed, **551 insertions(+), 31 deletions(-)**；3 个新增文件 + 快照 + 索引 + SKILL.md |
+| push 通道 | **SSH**（`git push git@github.com:... main:main`）⇒ `eaee87e..4d86b93`，**一次成功**（未走 HTTPS 443） |
+| 远端核验 | `git merge-base --is-ancestor 4d86b93 refs/remotes/sshcheck/main` ⇒ **YES**；remote head = `4d86b93` |
+| 工作树 | `git status --short` **空**；`git ls-files --others --exclude-standard` **空** |
+| 新增物逐个核验 | 12-10 快照 / batch-rewrite-safety / char-budget-governance / measure_skill_md_chars / 索引表 / SKILL.md ⇒ **全部 OK** |
+
+⚠️ **注**：本轮 push 前，姊妹 KB 在**本仓库**提交了 `eaee87e`（陷阱 57）⇒
+`git merge-base --is-ancestor refs/remotes/sshcheck/main HEAD` = **YES** ⇒
+**fast-forward 成立**，无需 rebase ⇒ 两边并发提交未冲突（§陷阱 4 的良性竞态）。
+
+⚠️ **陷阱 57 适用性核验**：该陷阱讲 `--since "today 00:00"` 解析失败 ⇒ 假绿灯。
+**本轮未踩**：用的是 `--since "$(date -d ... '+%Y-%m-%d %H:%M:%S')"`（**显式日期时间**）
+⇒ 实测读到 **1,599 行** journal（HTTP 200 = 216 条）⇒ **读取确实生效**，非假绿。
