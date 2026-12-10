@@ -50,22 +50,24 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawler.py --force  # 强制重爬
 ```
 
-> ⚠️ **站点规模较大时（≈600 页）单次爬取需 2–3 分钟**。Hermes 终端工具的 foreground 调用有 ~300 秒超时上限——超过会自动 kill 进程。`2026-07-31 现场验证`：636 页耗 2 分 46 秒，刚好逼近上限；如站点继续增长会直接超时截断。
+> ⚠️ **站点规模较大时单次爬取需数分钟**。Hermes 终端工具的 foreground 调用有 ~300 秒超时上限
+> ——超过会自动 kill 进程。
 >
-> ⭐ **2026-11-27 实测：耗时与「网络抓取页数」成正比，不与「总页数」成正比** ——
-> 本轮 **944 页 / 187 页真实抓取**耗时 **8m02.7s**（远超 ~300s 上限）；
-> 而全缓存命中（0 抓取）只要 ~3m20s。
-> ⇒ **只要「本轮有 > 100 页需要真实抓取」（上游大规模改名/新增），就预期 > 5 分钟 ⇒ 必须后台**。
+> ⭐ **耗时与「网络抓取页数」成正比，不与「总页数」成正比**（944 页实测：
+> 187 页真实抓取 = 8m03s；全缓存命中 = ~3m20s）
+> ⇒ **只要本轮 > 100 页需真实抓取，就预期 > 5 分钟 ⇒ 必须后台**。
 > ⇒ 前台跑必然被截断（且**前台被 kill 后爬取不完整**，比跑慢更糟）。
 >
-> **对策（cron / agent 推荐）**：用 `terminal(background=true, notify_on_complete=true)` 后台跑，再用 `process(action="poll", session_id=..., timeout=600)` 等完成并取输出。绝不要在前台跑长任务。
+> **对策（cron / agent 推荐）**：`terminal(background=true, notify_on_complete=true)` 后台跑。
+> 绝不要在前台跑长任务。
+>
 > ⚠️ 但 `process(poll)` 的 timeout 也会被 clamp（见下），**推荐改用 `execute_code` 里的
-> `os.kill(pid, 0)` + `time.sleep(15)` 循环**（2026-10-01 / 2026-11-27 两轮验证有效）。
+> `os.kill(pid, 0)` + `time.sleep(15)` 循环**。
 
 > ⚠️ Hermes 工具坑（cron 现场验证，多轮复现）：
 > - `terminal(wait, ...)` 与 **`process(poll, timeout=N)` 的 timeout 都被静默 clamp 到 ~60s**
->   （不论传多大；poll 实测 `timeout=180/300/600` 都在 ~1-3s 返回，uptime 仅前进 1-2 秒）。
->   ⇒ **最初说「poll 尊重 timeout」的判断是错的，已修正。**
+>   （不论传多大；实测 `timeout=180/300/600` 都在 ~1-3s 返回）。
+>   ⇒ **「poll 尊重 timeout」是错的。**
 > - 后台启动后第一帧返回的 `exit_code=0` 是误导——它只表示启动成功，不代表进程完成。
 > - 长任务整个周期不要靠 `poll`/`wait` 等待——它们会强制中断代理主循环。
 >
@@ -80,16 +82,15 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 > ps -p <pid> -o pid,etime,stat,cmd
 > sleep 30 && ps -p <pid> -o pid,etime,stat,cmd
 >
-> # 3) 进程消失后调 process(log) 拿完整输出
+> # 3) 进程消失后看输出（若启动时重定向进文件，直接 tail 该文件）
 > ```
 >
-> **更省心的替代**：`scripts/wait_pid.py`（仓库已带）——传入 pid，内部用 `os.kill(pid, 0)` + `time.sleep(10)` 循环，跑了 5 分钟仍 alive 就 timeout 退出；走文件路径执行，绕开 60s clamp 与 `-c` 黑名单：
+> **更省心的替代**：`scripts/wait_pid.py`（仓库已带）——传入 pid，内部用 `os.kill(pid, 0)` + `time.sleep(10)` 循环，跑满仍 alive 就 timeout 退出；走文件路径执行，绕开 60s clamp：
 >
 > ```bash
 > python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/wait_pid.py <pid> [timeout_sec]
 > ```
 >
-> 2026-08-30 验证：crawler 实际 2:45 完成，`wait_pid.py` 每 10s 一行 `[Ns] still running` 滚到 `[Ns] crawler exited` 然后正常退出，全过程零等待浪费。
 >
 > **等价 inline 方案**（`execute_code` 沙盒里写 `os.kill(pid, 0)` + `time.sleep(15)` 循环，
 > 配 `subprocess.check_output(["ps", "-p", ...])` 看 etime）——同样绕开 60s clamp，
@@ -798,12 +799,12 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-09.md`
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-10.md`
 （**944 稳态**：index.json **3,123,265 bytes**、locale zh=588 / en=178 / kr=178；
-**网络抓取次数 = 0** ⇒ 上游零变更，纯缓存命中；标准序列全绿；e2e **12/12 全 200**。
+**网络抓取次数 = 0** ⇒ 上游零变更，纯缓存命中；标准序列全绿；全程**零 proxy restart**。
 完整数据与逐项判读见该快照文件。）
 
-> 📌 **各轮要点（12-07 / 12-08 / 12-09）已全部移入 `references/crawl-state-index.md`
+> 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
 > 与各轮快照文件** —— SKILL.md 只保留**可执行的判据**，不再堆逐轮会话细节。
 
 > 🔴 **⛔ 收尾纪律（§陷阱 44）**：**「写报告」不是最后一步，「commit + push」才是。**
@@ -811,21 +812,19 @@ AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗
 > **收尾后必须逐个核验**：`git status --short` 空 + `git ls-files --others --exclude-standard` 空
 > + `git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main`。
 > ⇒ **第 0 步无条件跑 `scripts/check_round_recovery.py`**（`Last run` 是 `ok` 也必须跑）。
-
+> ⚠️ **上一轮带 `error:` ⇒ 它的报告结论一律作废**（§陷阱 14），
+> 但**磁盘产物通常有效** ⇒ **先核验事实，再决定要不要补做**（别重写内容）。
+> 逐轮明细见 `references/trap44-round-by-round.md`。
 
 **历史快照正文已全部移出本文件**（11-18 起）——
 完整历史见 **`references/crawl-state-index.md`**（快照索引 + 每轮要点），
 各轮完整正文见 `references/crawl-state-<YYYY-MM-DD>.md`（本文件每轮新增一份）。
 **写新快照时只在 SKILL.md 放「最新一轮 + 指针」**，不要再塞多轮正文。
 
-> 🔴 **§陷阱 41 的字符预算漏洞已定位并「治本」（2026-12-01 实测）** ——
-> **漏点不是「最新一轮」快照块（那个 11-18 就搬走了），
-> 而是 §陷阱 44 那段「已连续 N 轮复现（逐轮列出处数）」的统计！**
-> 它**每轮都会追加一行** ⇒ 每轮吃字符预算 ⇒ 几轮内必然顶破上限。
->
-> ⭐ **已治本**：逐轮明细已整体迁到 **`references/trap44-round-by-round.md`**，
+> 🔴 **§陷阱 41 的字符预算漏洞已「治本」** —— 漏点是 §陷阱 44 那段「逐轮列出处数」的统计
+> （每轮都追加一行 ⇒ 每轮吃预算 ⇒ 几轮内顶破上限）。
+> ⇒ 逐轮明细已整体迁到 **`references/trap44-round-by-round.md`**，
 > SKILL.md 的 §陷阱 44 **只保留可执行的判据** ⇒ **以后每轮不再吃预算**。
->
 > ⇒ **写新快照时的纪律**：逐轮的「又复现一次」统计**一律进
 > `references/trap44-round-by-round.md`**，**不要**在 SKILL.md 里堆轮次明细。
 >
@@ -1586,9 +1585,11 @@ python3 $SK/scripts/check_proxy_health.py
 > ```bash
 > /usr/bin/python3 $SK/scripts/check_snapshot_index_coverage.py > /tmp/cov.txt 2>&1
 > echo "REAL EXIT=$?"; cat /tmp/cov.txt
+> /usr/bin/python3 $SK/scripts/test_snapshot_index_coverage.py   # 5 样本回归
 > ```
 > **判读**：exit 0 + `[OK] every crawl-state-*.md has an index row` ⇒ 全覆盖；
-> exit 1 + `[FAIL] N snapshot(s) have NO index row` ⇒ **真缺口**（补索引表行）。
+> exit 1 + `[FAIL] N snapshot(s) have NO index row` ⇒ **先分清是「真缺口」还是「守卫自己有 bug」**
+> （见下）。
 >
 > ⭐⭐ **⚠️ 不要用管道！`| tail` 会吃掉守卫脚本的退出码** —— `$?` 变成 `tail` 的 0，
 > ⇒ **一个 FAIL 的守卫看起来是绿的**。cron 里判定成败一律
@@ -1600,11 +1601,17 @@ python3 $SK/scripts/check_proxy_health.py
 > 姊妹 KB 真实事故：commit `66983e3` 压缩历史行时压掉了 `crawl-state-2026-12-01.md`。
 > **本库 2026-12-08 实测**：移植后第一次跑就查出 **4 个快照无索引行**
 > （含最近两轮 12-07 / 12-08）。
+>
 > ⚠️ **移植时必须改「扫描目标」**：姊妹版扫 `SKILL.md`，
 > **本库的索引表在 `references/crawl-state-index.md`**（11-18 起 SKILL.md 只留指针）
 > ⇒ 直接 cp 会扫错文件、判据完全无效（§陷阱 46）。
-> 完整方法论 + 区间语义 + 两个踩坑见
-> **`references/snapshot-index-coverage-guard.md`**。
+>
+> ⚠️ **移植后的守卫带两个「本库特有」的 bug**（带后缀 stem 不可覆盖 + 索引表被 glob 当快照）
+> ⇒ 首版**恒红**（恒红守卫比没有守卫更糟）；修好后**必须跑 5 样本回归**
+> （`test_snapshot_index_coverage.py`，case5 防「修成恒绿」）。
+> ⚠️ 本库与姊妹库的该脚本已不同 ⇒ **不要用「两库 sha1 一致」当同步判据**。
+> 方法论 + 两个 bug 的根因 + 5 样本表见
+> **`references/snapshot-index-coverage-guard.md`**（§四之二）。
 >
 > 📌 **第 7 步（可选，但 proxy 的 .py 有改动时必跑）**：判定线上进程是否**行为上**陈旧
 > ```bash
@@ -1881,9 +1888,8 @@ sudo -n journalctl -u hermes-skill-proxy.service --since "$TS" --no-pager | grep
 
 | 字符 | `index.json` 的 key | proxy 返回的 url | 需要的动作 |
 |---|---|---|---|
-| 中文 | **percent-encoded**（`%E6%8A%80…`） | 同左 | **不动** |
-| `&` | **字面 `&`** | **`%26`** | `%26` → `&` |
-| `+` | **字面 `+`** | **`%2B`** | `%2B` → `+` |
+| 中文 | **percent-encoded** | 同左 | **不动** |
+| `&` / `+` | 字面 | `%26` / `%2B` | 逐个替换 |
 
 ⇒ **✅ 正确做法：只替换这两个字符**
 
@@ -1899,7 +1905,6 @@ key = path.replace("%26", "&").replace("%2B", "+")
 | 策略 | 命中 |
 |---|---|
 | 只替换 `%26` / `%2B` | **47 / 47** ✅ |
-| 先精确匹配，miss 再 `unquote(path)` | 46 / 47 ❌（`+` 那条精确匹配也救不回来） |
 | 整体 `unquote(path)` | **1 / 47** ❌ |
 
 > ⚠️ **这是「审计脚本自己的查表 bug」，不是 KB 故障** —— 那次实测里被误报的那条
