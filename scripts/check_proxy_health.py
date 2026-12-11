@@ -90,6 +90,16 @@ BASELINES = {
     #   extraction failure dropping us to ~900 would NOT be reported).
     #   Raise the floor only when memory == disk, otherwise a reload window
     #   would look like a regression.
+    # 2026-12-11: upstream added ONE new page:
+    #   /zh/04.上位机/03.Python/03.示例/03.进阶应用/04.servoJ关节流式控制
+    #   (Python servoJ joint streaming control; zh only -- en/kr not yet
+    #   translated). 1 real network fetch, 944 cache hits. zh 588 -> 589.
+    #   FLOOR STAYS AT 944 on purpose: per the floor+target rule the floor is
+    #   only raised when proxy memory == disk. Memory still holds 944 (next
+    #   auto-reload 14:22) while disk is 945 -- raising it to 945 now would
+    #   make this check FAIL (944 < 945 && 944 < 945) for the whole reload
+    #   window, i.e. a false-positive generator (same class as trap 47).
+    #   The disk target (945) already covers the reload window safely.
     "inexbot-open": 944,
     "inexbot":       562,  # doc.inexbot.com (sister KB); grew 547 → 557 → 558 → 560 → 561 (11-19) → 562 (2026-11-25)
 }

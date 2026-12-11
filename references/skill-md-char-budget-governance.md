@@ -76,6 +76,40 @@
    压完必须保留三样：**当前值 + 最近一次变化的「由来与证据」+ 完整历史指针**。
 2. **「最新一轮快照」块** —— 高收益低风险（本来就该只留指针）。
 3. **单行超长索引行**（>1,500 字符）—— 高收益但**中风险**（压前先确认原文还在原处）。
+4. ⭐⭐ **「细节已在 `references/` 里、SKILL.md 只是复述」**（2026-12-10 新增）——
+   **最高优先级**：**零信息损失**（详情一个字都没丢，只是不在 SKILL.md 里）。
+   判据：**先 grep `references/` 确认详情确实在那里**，再把 SKILL.md 的复述压成
+   「一行指针 + 判读要点」。⇒ **压前必须断言详情文件仍含关键锚点**（见 §三之二）。
+
+### ⭐⭐ 二之二：第四类压点 = 「细节已在 references/ 里」的具体做法（2026-12-10 实测）
+
+**12-10 实测**：开局余量只有 **119 字符**（红线）⇒ 分 4 次瘦身，共 **−914 字符**，
+余量回到 **1,039**（`99,881 → 98,967`）。四处压点分别是：
+
+| # | 压点 | 省 | 性质 |
+|---|---|---|---|
+| 1 | 12-09 的守卫 bug 细节（已在 `references/snapshot-index-coverage-guard.md` §四之二）| 397 | 复述→指针 |
+| 2 | 与 `references/shared-proxy-service-pitfalls.md` 重复的两张表 | 128 | 复述→精简表 |
+| 3 | 「手动爬取」小节的带日期会话细节（`2026-07-31 现场验证` 等）| 389 | 会话细节→结论 |
+
+⇒ **压点 #1 的一般化判据**：**某段 SKILL.md 文字的「详情版」已经躺在 `references/` 里**
+⇒ SKILL.md 只保留「判据 + 指针」。
+⚠️ **压前必须断言详情没丢**（12-10 的做法）：
+
+```python
+guard = SK / 'references/snapshot-index-coverage-guard.md'
+gt = guard.read_text(encoding='utf-8')
+for key in ['BUG 1', 'BUG 2', 'case5_suffixed_missing', '四之二']:
+    assert key in gt, "guard file lost key %r" % key
+```
+
+⇒ **压点 #2 的一般化判据**：**与共享文件重复的内容是冗余** ——
+先跑 `scripts/diff_shared_pitfalls.py` 确认两库共享文件 **IDENTICAL**，
+则 SKILL.md 里那份副本**必然冗余** ⇒ 可压。
+
+⚠️ **「详情在 references/」不等于「references/ 一定被引用」** ——
+§「快照索引覆盖率」那条教训（「文件还在」≠「还能被找到」）同样适用：
+**压完之后要确认那个 `references/` 文件本身在索引表里有入口**。
 
 ### ⚠️ 压完必做的三项核验
 
@@ -121,3 +155,84 @@ SKILL.md content is 100,386 characters (limit: 100,000)
 
 ⇒ **通则**：**`references/` 没有预算上限 ⇒ 任何超过 ~500 字符的内容都该进 `references/`，
 SKILL.md 只留「判据 + 指针」。**
+
+---
+
+## 六、⭐⭐ 瘦身脚本的写法：**先精确匹配，失败就退回行号区间**
+
+12-10 实测踩了两次「脚本写对了但匹配不上」，浪费了三轮工具调用：
+
+| 尝试 | 写法 | 结果 |
+|---|---|---|
+| 1 | `text.count(OLD) == 1` 断言 | ❌ **0 匹配** —— 大段多行文本**极易因空白/换行漂移**对不上 |
+| 2 | 用「起始 marker + 起始 marker」定位 | ❌ **范围吞多了** —— 结尾 marker 命中了**下一段**的同类句子 |
+| 3 | ⭐ **固定行号区间 + 首尾断言** | ✅ 命中 |
+
+⇒ **正确写法（按可靠性排序）**：
+
+```python
+lines = SKILL.read_text(encoding='utf-8').split('\n')
+START, END = 53, 63                     # 1-indexed, inclusive
+old = lines[START - 1:END]
+assert old[0].startswith('> ⚠️ **站点规模较大时'), "start mismatch"
+assert old[-1].startswith('> `os.kill(pid, 0)`'),   "end mismatch"
+assert all(l.startswith('>') for l in old), "non-quote line inside range"
+```
+
+⇒ **三个断言缺一不可**：
+1. **首行断言** ⇒ 防止行号漂移后压错块；
+2. **末行断言** ⇒ 防止范围尾端滑进下一段；
+3. **「块内每一行都同前缀」断言** ⇒ 防止吞进非引用行（12-10 第 2 次尝试就是这样被发现的）。
+
+⚠️ **行号也会漂移**（改动前面的行 ⇒ 后面全部位移）⇒
+**先 `git show HEAD:SKILL.md > /tmp/head.md` 拿基线行号**，或在脚本里**用 marker 重新定位**，
+**不要**把行号硬编码进脚本后反复跑。
+
+⚠️ **多段替换要「降序应用」**（§「先删后替」同源）——
+升序应用行号区间会推移后续行号 ⇒ 后续区间压错位置。
+
+---
+
+## 七、⭐⭐ 纯文本处理：**`execute_code` 沙盒是 `python3 -c` 的正确替代品
+
+§陷阱 56 说「cron 里别用 `python3 -c`」（会被 policy 拦）。
+但它只说了**别用内联**，**没说替代品是什么** ⇒ 12-10 收尾时又撞了一次。
+
+⇒ **按「是否需要 flask」三分**：
+
+| 场景 | 用什么 | 理由 |
+|---|---|---|
+| 需要 `import proxy 模块` | **`/usr/bin/python3 <file>`** | 沙盒 python 没装 flask ⇒ `ModuleNotFoundError` |
+| **纯文本 / JSON 处理**（数行、算 sha1、比对两份 md 的字符数、算 delta） | ⭐ **`execute_code`** | 沙盒**自带** `Path` / `subprocess`，**且不走 shell ⇒ 不受 policy 拦** |
+| 其它一切 | **`write_file` 脚本 + `/usr/bin/python3`** | 通用解法 |
+
+**12-10 的两个具体例子**：
+1. **量 HEAD vs 工作树的字符数差** ⇒ `execute_code` 里
+   `subprocess.run(['git','-C',SK,'show','HEAD:SKILL.md'])` + `len(text)` ⇒ 一次通过；
+2. **写一个「瘦身脚本」并跑它** ⇒ `write_file` 到 `/tmp/` + `terminal` 跑 ⇒ 一次通过。
+
+⚠️ **`execute_code` 也有 300 秒上限** ⇒ 长等待要**分段**（每次 ≤280s），
+不要指望一次循环等到底（§「e2e 探针」那条已记）。
+
+⚠️ **`execute_code` 里 `terminal()` 的 stdout 会被截断** ——
+12-10 实测 `git show HEAD:SKILL.md` 的输出被截到 **50,052 字符**（真值 99,122），
+导致 delta 算错 ⇒ **不要靠 `execute_code` 读大文件内容**；
+要么在 `execute_code` **内部**算好只返回数字，要么改走 `/usr/bin/python3` 脚本。
+
+---
+
+## 八、⭐ 本轮瘦身流程（可直接照抄的顺序）
+
+```
+0.5  measure_skill_md_chars.py            → 余量 < 1000 ⇒ 继续
+1.   列出候选压点：
+       a) grep references/ 找「详情已在那儿」的复述段
+       b) diff_shared_pitfalls.py 确认共享文件 IDENTICAL ⇒ SKILL.md 副本是冗余
+       c) 扫带日期的会话细节散文
+2.   逐个压，每次都：写脚本 → 断言首尾 → 断言净减 → 断言围栏配平 → 原子写盘
+3.   压完核验：check_heading_dups.py（new=0）+ 围栏计数 + 引用文件仍在
+4.   再量一次 measure_skill_md_chars.py     → 目标：余量 ≥ 1000
+```
+
+⚠️ **每压一处都单独跑一次**（不要攒在一个脚本里）——
+**中途失败时，已压的部分是「已验证的净减」，比全有全无好**。

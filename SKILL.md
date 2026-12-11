@@ -388,7 +388,7 @@ for p, v in idx.items():
 > 它会从 `raw/` 缓存重新抽取 → 重写 `md/` → 重建 `index.json`（自动备份旧 index）。
 > **第二遍跑必须报 `rewritten=0`**——这是「抽取确定性 + 修复已生效」的判据。
 
-2026-10-21 现场：10-18 / 10-19 / 10-21 三次都 799，且 10-21 的 index.json 与 10-19 **同为 2,448,900 bytes**——这是 799 稳态的硬证据（vs 之前只能靠 docs 数相等推测）。
+799 稳态的硬证据：连续三轮 docs 数相同，且 index.json **逐字节相同**（比「docs 数相等」更强）。
 
 **已备好探针：`scripts/check_crawl_state.py`**（一次跑完 doc 数 / locale 拆分 / 字节对比 / 残留 md 计数，并写快照供下次 diff）：
 
@@ -407,7 +407,7 @@ verdict: IDENTICAL to previous crawl (content byte-for-byte unchanged)
 
 verdict 三态：`IDENTICAL`（真稳态）/ `doc count flat but BYTES DIFFER`（**原因未知——可能是上游正文改，也可能是本地抽取变更**；跑 `scripts/diagnose_byte_change.py` 判定，别默认是上游）/ `CHANGED: N -> M docs`。任一 locale 归零 → exit 1（sidebar 提取挂了的特征，见下方 VitePress 章节）。
 
-2026-10-22 起该探针的字节对比**已真正生效**（10-21 那次跑时快照为空、只报 `BASELINE`，写盘后 10-22 首次成功 diff 出 `IDENTICAL`）。只要每次 cron 都跑一遍这个探针，「docs 数持平到底是真的没动、还是正文被改了」就有硬答案了。
+该探针的字节对比已真正生效（首跑只报 `BASELINE`，写盘后即可 diff 出 `IDENTICAL`）⇒ 每轮 cron 跑一遍，「docs 数持平到底没动、还是正文被改了」就有硬答案。
 
 **别急着重启 proxy，先确认有没有必要。** 两条判据：
 
@@ -522,10 +522,10 @@ systemd-analyze verify /tmp/probe-fixed.service 2>&1 | grep probe-fixed
 curl http://localhost:8643/health
 ```
 
-正常返回（inexbot-open 当前 **944** 篇；en/kr 长期稳态 178；姊妹 KB `inexbot` **565** 篇）：
+正常返回（inexbot-open 当前 **945** 篇；en/kr 长期稳态 178；姊妹 KB `inexbot` **565** 篇）：
 
-> 📌 **944 的由来**（2026-11-27，**真实上游增长**）：上游重构 `05.JSON-协议` 目录 —— `04.dev-rt`(73) 改名 `05.dev-rt`(72) + 新增 `04.dev-wk`(83)，zh 476→588；`raw/` 与 `md/` 各 187 个文件在 11-27 11:08 被真正抓取。旧 `04.dev-rt` 路径实网已 404 ⇒ **改名确凿**，旧 md/raw 成死缓存（不在 index ⇒ 无副作用）。
-> 完整演进链（534→552→636→715→721→795→797→799→817→832→944）见 `references/crawl-state-index.md`。
+> 📌 **944 的由来**（2026-11-27，**真实上游增长**）：上游重构 `05.JSON-协议` 目录 —— `04.dev-rt`(73) 改名 `05.dev-rt`(72) + 新增 `04.dev-wk`(83)，zh 476→588；`raw/`/`md/` 各 187 个文件当天被真正抓取。旧 `04.dev-rt` 路径实网已 404 ⇒ **改名确凿**，旧 md/raw 成死缓存（不在 index ⇒ 无副作用）。
+> 完整演进链（534→552→636→715→721→795→797→799→817→832→944→**945**）见 `references/crawl-state-index.md`。
 
 > ⚠️ **注意内存/磁盘的时差**：proxy 每 5h 自动重载索引 ⇒ 爬完的那一刻
 > `/health` 仍可能显示**旧值**（若本轮内容变了而重载窗口未到）。
@@ -537,7 +537,7 @@ curl http://localhost:8643/health
 > **`references/proxy-health-baseline-semantics.md`**。
 
 ```json
-{"status":"ok","indexes":{"inexbot":{"docs":565,"loaded":true},"inexbot-open":{"docs":944,"loaded":true}}}
+{"status":"ok","indexes":{"inexbot":{"docs":565,"loaded":true},"inexbot-open":{"docs":945,"loaded":true}}}
 ```
 
 > 历史基线快照见 `references/crawl-state-index.md`（含完整演进链与每轮要点）。
@@ -673,9 +673,9 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 
 当用户说的是「一个文档标题 / PDF 文件名」而不是一个语义问题时（例：`user manual — register data communication.pdf`），proxy 的 jieba 检索经常不命中——open.inexbot.com 又是 i18n 三语种，文件名带 locale 前缀，标题跨语种差异大。完整工作流见 `references/doc-title-lookup-playbook.md`（覆盖 en-/zh-/kr- 前缀文件名反查、index.json 标题包含匹配、raw/ HTML 反查、回复模板）。
 
-控制器二次开发 SDK 类问题的常见 API 误读陷阱（`NRC_GetRobotTypeConfig` ≠ 控制器硬件型号、`NRC_GetNexMotionLibVersion` ≠ 固件版本等）见 `references/sdk-api-gotchas.md`。该文件同时收录 C# SDK 特有陷阱（`get_current_position` 首调返回非 SUCCESS 必须点动一次才正常显示等 WinForms 时序问题）和 `robot_start_jogging` 的 axis 坐标系语义。作业文件指令插入（`job_insert_until` / `job_insert_if` / `job_insert_while`）的 `Condition` / `ParaGroup` / `LogicType` 结构怎么填、`logic` 与 `logicGroup` 的两层逻辑长度规则、UNTIL/ENDUNTIL 配对删除等坑也都在该文件里——用户问"C++ SDK 怎么往作业文件插 UNTIL/IF/WHILE 条件指令"时优先去那里查。
+控制器二次开发 SDK 类问题的常见 API 误读陷阱（`NRC_GetRobotTypeConfig` ≠ 控制器硬件型号、`NRC_GetNexMotionLibVersion` ≠ 固件版本等）、C# SDK 的 WinForms 时序陷阱、`robot_start_jogging` 的 axis 坐标系语义、作业文件插入 `UNTIL`/`IF`/`WHILE` 条件指令的 `Condition`/`ParaGroup`/`LogicType` 填法与 `logic`/`logicGroup` 两层长度规则 —— 全见 `references/sdk-api-gotchas.md`。
 
-**SDK 下载位置与 open.inexbot.com SPA 抓取技巧**：用户问"RTL-22.07/RTL-24.03 SDK 在哪下载"时，KB 里 200+ 篇文档都说"请前往下载页获取"但不给具体 URL，需要主动抓取 GitHub 源仓库 `https://github.com/inexbot/inexbot-sdk`（路径 `docs/zh/12.相关下载.md`）拿到原文里的百度网盘链接与兼容矩阵。open.inexbot.com 是 VitePress SPA，直接 `curl` 只能拿到空 HTML 壳——详细抓取技巧、选型核对清单、回复模板见 `references/sdk-download-locations.md`。
+**SDK 下载位置与 open.inexbot.com SPA 抓取技巧**：用户问"RTL-22.07/RTL-24.03 SDK 在哪下载"时，KB 里 200+ 篇文档只说"请前往下载页获取"、不给 URL ⇒ 需主动抓 GitHub 源仓库 `inexbot/inexbot-sdk`（`docs/zh/12.相关下载.md`）拿网盘链接与兼容矩阵。open.inexbot.com 是 VitePress SPA，直接 `curl` 只能拿到空 HTML 壳 —— 抓取技巧、选型核对清单、回复模板见 `references/sdk-download-locations.md`。
 
 ## 常见陷阱
 
@@ -689,7 +689,7 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 
 ### open.inexbot.com 是 i18n 站点 — 必须遍历 locales
 
-站点的 `__VP_SITE_DATA__` 中 `themeConfig.sidebar` 在 **`locales.root`、`locales.en`、`locales.kr`** 等多个 locale 下（每个 locale 一份 sidebar 副本），而不是顶层。如果只看顶层 `themeConfig`，会得到 0 条链接、索引出 0 篇文章。crawler.py 已修复：合并所有 locale 的 sidebar 后去重，实际预期 **944** 条（zh 588 / en 178 / kr 178；zh 自 2026-11-27 起 588 稳态）。
+站点的 `__VP_SITE_DATA__` 中 `themeConfig.sidebar` 在 **`locales.root`、`locales.en`、`locales.kr`** 等多个 locale 下（每个 locale 一份 sidebar 副本），而不是顶层。如果只看顶层 `themeConfig`，会得到 0 条链接、索引出 0 篇文章。crawler.py 已修复：合并所有 locale 的 sidebar 后去重，实际预期 **945** 条（zh 589 / en 178 / kr 178；zh 自 2026-12-11 起 589 稳态）。
 
 如果以后又出现「爬取 0 页」或想要逐步排查，参考 `references/vitepress-i18n-sidebar-diagnosis.md` —— 里面有完整的诊断命令和正确的 sidebar 提取代码片段。
 
@@ -703,7 +703,7 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 2. 切到 `references/vitepress-v2-alpha-migration.md` 模板（位于姊妹 skill `inexbot-knowledge-base/references/`，含 sitemap.xml 替代 + `<h1>` 提取 + slugify 字节截断）。
 3. **不要**改 sitemap 之前先确认它能用：`curl -sI https://open.inexbot.com/sitemap.xml` 应返回 200 + 非空（v1.x 不一定有 sitemap，可能需要 fallback 到 `__VP_HASH_MAP__` 的 keys 作 link 源 + 试访问每条 `/{hash_key}.md`）。
 
-历史快照与基线值（534 → 552 → 636 → 715 → 721 → 795 → 797 → 799 → 817 → 832 → 944）
+历史快照与基线值（534 → 552 → 636 → 715 → 721 → 795 → 797 → 799 → 817 → 832 → 944 → 945）
 见 `references/crawl-state-index.md`（含每轮要点摘要与全部快照文件清单）。
 
 姊妹 KB 完整诊断与 patch 模板见 `~/.hermes/skills/productivity/inexbot-knowledge-base/references/vitepress-v2-alpha-migration.md`。
@@ -799,9 +799,9 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-10.md`
-（**944 稳态**：index.json **3,123,265 bytes**、locale zh=588 / en=178 / kr=178；
-**网络抓取次数 = 0** ⇒ 上游零变更，纯缓存命中；标准序列全绿；全程**零 proxy restart**。
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-11.md`
+（**945**：index.json **3,129,508 bytes**、locale zh=589 / en=178 / kr=178；
+**网络抓取 = 1** ⇒ 上游新增 1 篇 zh（Python servoJ 流式控制）；标准序列全绿；全程**零 proxy restart**。
 完整数据与逐项判读见该快照文件。）
 
 > 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
@@ -832,7 +832,14 @@ AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗
 > **这个上限会被每轮的「最新一轮要点」重新吃回来 ⇒ 必须每轮做增量瘦身。**
 > **规则/判据/陷阱一律留在 SKILL.md，只有「某一轮跑成了什么样」属于会话细节，放 references/。**
 >
-> ⭐ **瘦身的压点优先级（2026-12-07 实测）**：
+> ⭐⭐ **轮次第 0.5 步（必做）：量字符预算** ——
+> `/usr/bin/python3 $SK/scripts/measure_skill_md_chars.py`
+> ⇒ **余量 < 1,000 字符 ⇒ 先瘦身再做任何写入**（否则 `skill_manage patch` 直接被拒，
+> §陷阱 53 ⇒ **整轮产出无法落盘**）。
+> **压点优先级 + 瘦身脚本写法 + `execute_code` 替代 `python3 -c` 的三分法
+> 见 `references/skill-md-char-budget-governance.md`。**
+>
+> ⭐ **瘦身的压点优先级（2026-12-07 实测排序）**：
 > ① ⭐ **「增长演进链」**（历轮 docs 数变化写成的散文）—— **最优压点**：
 >    收益大、零信息损失（历史全在 `references/crawl-state-index.md`），且**每轮都在变长**
 >    ⇒ 需要**持续**瘦身，不是一次性。
@@ -842,13 +849,20 @@ AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗
 >    —— floor 832→944、写死的内存/磁盘数字、「832/832」示例 ⇒ 均已修正）。
 > ② **「最新一轮快照」块** —— 高收益低风险（本来就该只留指针）。
 > ③ **单行超长索引行**（>1,500 字符）—— 高收益但**中风险**（压前要先确认被索引的原文还在原处）。
+> ④ ⭐⭐ **「详情已在 `references/` 里、SKILL.md 只是复述」**（12-10 新增）——
+>    **零信息损失**；**压前必须断言详情文件仍含关键锚点**（方法见
+>    `references/skill-md-char-budget-governance.md` §三之二）。
 > ⇒ **压缩后必做三项核验**：被引用的 reference 都还在（注意**姊妹库路径的假缺失**）/
 >    没有制造重复 section（`check_heading_dups.py`）/ 代码围栏仍配平。
 > ⇒ **不必重跑全套守卫** —— 只有 `check_heading_dups.py` 读 SKILL.md，其余只读 index.json。
 > 完整方法论 + 可复用模板见 **`references/diff-integrity-checks.md`**。
 >
+> 📌 **姊妹库视角的「锚点漂移」**（跨库同步来的文档可能引用**本库不存在**的
+> 章节号/行号 ⇒ 12-10 实测 `batch-rewrite-safety.md` 引用的 §0.20/§0.22
+> 在本库 `grep -c "§0\."` = **0**）⇒ **保留但别照着改**，见
+> **`references/sibling-perspective-anchor-drift.md`**。
+>
 > 📌 **两条跨轮通用要点**（细节在 references/ 里）：
-> ① **姊妹 KB 与本 KB 的 e2e 探针若写同一个日志文件**（`/tmp/e2e-<日期>.log`）→
 >    两边都用 `>` 打开 → **输出互相覆盖、无法归因** ⇒ 日志文件名**必须带 KB 名后缀**
 >    （本 KB 用 `/tmp/e2e-open-<日期>.log`）。
 > ② **姊妹 KB 的 `verify_kb.py` 不能当本库的验收标准** —— 她是 zh-only 且 md:index = 1:1；
@@ -1150,7 +1164,8 @@ curl http://localhost:8643/health   # 确认 docs 数量是新的
 python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/check_proxy_health.py
 ```
 
-会输出两个 KB 的 docs 数、loaded 状态、对比预期基线（inexbot-open floor = **944**；
+会输出两个 KB 的 docs 数、loaded 状态、对比预期基线（inexbot-open floor = **944**
+〔磁盘 945，重载窗口内内存落后属正常〕；
 inexbot = **562**；2026-11-27 起改为 **floor + target** 双阈值判据 ——
 「内存落后于磁盘」是**正常重载窗口**，不再报 DIFF）。不一致时 exit code = 1，
 方便 cron 检测失败。同理 `curl .../health` 单独跑、纯 stdout、不带 pipe，也没事。
@@ -1476,7 +1491,7 @@ python3 $SK/scripts/check_proxy_health.py
 > /usr/bin/python3 $SK/scripts/check_citation_links.py --probe-both-forms   # 判定上游 URL 路由档位
 > ```
 > **为什么它不可省**：**引用链接 404 是一类「表层全绿」的静默故障** ——
-> `/health` 绿灯、检索链路 PASS、索引完整性 PASS、crawler 报「944/944 成功」，
+> `/health` 绿灯、检索链路 PASS、索引完整性 PASS、crawler 报「945/945 成功」，
 > **但用户点回答末尾的每个链接都是 404**（共享 pitfalls §陷阱 39）。
 > ⇒ **只有实网打一次链接才抓得到**，其余 8 步全绿也替代不了。
 > 本库版按**本库 URL 语义**移植（明文中文 key → `quote(path, safe="/")`、
