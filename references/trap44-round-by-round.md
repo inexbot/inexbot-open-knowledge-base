@@ -366,3 +366,32 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 ⇒ **通则：守卫脚本必须可参数化（能在临时目录里被指向任意目标），
 否则它的「绿」没有证明力。**
 
+
+---
+
+## 十一、2026-12-11：第 20 次复现（`Last run` = **`ok`**，仍未入库 3 处）
+
+| 项 | 结果 |
+|---|---|
+| 上一轮 `Last run` | **`ok`**（**没被打断**）—— 又一次证明「`ok` ≠ 工作已入库」 |
+| 第 0 步 `check_round_recovery.py` | **exit 1** ⇒ 检出 **3 处未入库** |
+| 未入库明细 | `M SKILL.md` / `M references/skill-md-char-budget-governance.md` / **`?? references/sibling-perspective-anchor-drift.md`** |
+| 处置 | 逐条核验内容**全部有效** ⇒ **不重写内容**，只 `git add -A` 补做入库 |
+| 收尾 commit | `aeab113`（7 files, 397 insertions），`git status --short` 空、`git ls-files --others` 空 |
+
+⭐ **`??` 那一条再次印证「`git add -u` 会漏掉未跟踪文件」** ——
+`references/sibling-perspective-anchor-drift.md` 正是上一轮报告点名的**新增物**
+（姊妹库视角的「锚点漂移」），若沿用 `git add -u` 它就会再次静默丢失。
+⇒ **收尾一律 `git add -A`**（本轮照做）。
+
+⚠️ **本轮还有一个「差点踩」的坑**：
+上一轮留的未提交 `SKILL.md` 改动**净增了字符**（新增「第 0.5 步：量字符预算」段）
+⇒ 若直接把它 commit 进去，SKILL.md 会停在 **99,569**（余量 431，红线）
+⇒ 下一轮任何净增的 patch 都会被 `skill_manage patch` 拒掉（§陷阱 53）⇒ **整轮产出无法落盘**。
+⇒ **本轮先做增量瘦身（−~440 字符）再 commit**，
+把余量抬到 **873**（仍 < 1,000，属「THIN」但安全）。
+
+⇒ **通则（不变，且再次被验证）**：
+**第 0 步无条件跑 `check_round_recovery.py`**；
+**未入库的内容先核验再入库（别重写）**；
+**SKILL.md 有净增时，先瘦身再 commit**（否则下轮会被红线卡死）。
