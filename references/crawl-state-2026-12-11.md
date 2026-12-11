@@ -126,10 +126,17 @@ API 清单、安全警告（速度 ≤ 最大 20%、ACS 单位是度不是弧度
 |---|---|---|---|
 | `C1102 控制器 通讯接口 有哪些` | 4 | 200 ×4 | 46.6 / 65.0 / 51.1 / 79.1 s |
 | `冲压工艺 手册 参数设置` | 4 | 200 ×4 | 54.3 / 94.6 / 82.0 / 95.2 s |
-| `示教器 操作手册 功能说明` | 4 | 200 ×4 | 见下 |
+| `示教器 操作手册 功能说明` | 4 | 200 ×4 | 77.4 / 142.6 / 84.8 / 116.9 s |
 
-**0×502 / 0×500**；最慢 < 180s，**远低于 proxy 上游 timeout（1800s）** ⇒ 非长尾故障。
+**0×502 / 0×500**；最慢 **142.6s**，**远低于 proxy 上游 timeout（1800s）** ⇒ 非长尾故障。
+journal（按当前 PID 2164824 切片，**1808 行**）：`Unknown key`=**0** / HTTP 500=**0** /
+502=**0** / Traceback=**0** / HTTP 200=**249**。
 ⇒ 本轮 e2e **12/12 全 200**。
+
+> ⚠️ **journal 计数必须按进程启动时间切片**（§陷阱 12），
+> 且 `--since` 的参数必须是 `date(1)` 产出的单参数 ISO 时间戳
+> ——`--since "today 00:00"` 解析失败会让 `grep -c` 恒为 0（§陷阱 57，**假绿灯**）。
+> 本轮用 `/tmp/journal_slice_20261211.py` 按 `ps -o lstart=` → `date -d` 转换后切片。
 
 ## 五、收尾纪律（§陷阱 44）
 
@@ -140,10 +147,22 @@ API 清单、安全警告（速度 ≤ 最大 20%、ACS 单位是度不是弧度
 - `references/crawl-state-2026-12-11.md`（本文件，新）
 - `references/crawl-state-index.md`（新增 12-11 索引行）
 
-收尾核验：
+收尾核验（**顺序：改 → commit → push → 核验远端 → 写报告**）：
 
 ```
 git status --short                              → 必须为空
 git ls-files --others --exclude-standard         → 必须为空
 git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main → 必须 IN remote
 ```
+
+本轮实际结果：
+
+| commit | 内容 | 入库核验 |
+|---|---|---|
+| `aeab113` | 12-11 快照 + 12-10 未入库工作的补做入库（7 files / 397 insertions） | **IN remote: YES** |
+| `f9c2c08` | trap44 第 20 次复现记录 + SKILL.md 再瘦身（余量 431 → **1,088**） | **IN remote: YES** |
+
+`git status --short` **空**、`git ls-files --others --exclude-standard` **空**。
+push 通道：HTTPS + `-c http.version=HTTP/1.1` 一次成功
+（socket 探针 443 TLS **3/3**、22 TCP **3/3**）；复核用 `git fetch git@github.com:...` + `merge-base --is-ancestor`
+⇒ **不靠 push 的 exit code 判真伪**（§陷阱 38）。
