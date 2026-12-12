@@ -100,7 +100,15 @@ BASELINES = {
     #   make this check FAIL (944 < 945 && 944 < 945) for the whole reload
     #   window, i.e. a false-positive generator (same class as trap 47).
     #   The disk target (945) already covers the reload window safely.
-    "inexbot-open": 944,
+    #
+    # 2026-12-12: FLOOR raised 944 -> 945. Rationale (floor+target rule):
+    #   the floor is only raised when proxy memory == disk. As of 2026-12-12
+    #   11:02 the 5h auto-reload has fired (memory 945 == disk 945), and the
+    #   945-doc index has now been byte-identical for TWO consecutive cycles
+    #   (12-11 / 12-12, both 3,129,508 bytes) => 945 IS the known-good count.
+    #   Leaving the floor at 944 would silently disable the regression signal
+    #   for a drop to exactly 944 (e.g. one page lost from the sidebar).
+    "inexbot-open": 945,
     "inexbot":       562,  # doc.inexbot.com (sister KB); grew 547 → 557 → 558 → 560 → 561 (11-19) → 562 (2026-11-25)
 }
 

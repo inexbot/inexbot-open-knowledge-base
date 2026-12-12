@@ -798,9 +798,10 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-11.md`
-（**945**：index.json **3,129,508 bytes**、locale zh=589 / en=178 / kr=178；
-**网络抓取 = 1** ⇒ 上游新增 1 篇 zh（Python servoJ 流式控制）；标准序列全绿；全程**零 proxy restart**。
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-12.md`
+（**945** 稳态：index.json **3,129,508 bytes**（与 12-11 逐字节相同）、
+locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
+标准序列全绿、e2e **12/12 全 200**、引用链接 **60/60**；全程**零 proxy restart**。
 完整数据与逐项判读见该快照文件。）
 
 > 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
