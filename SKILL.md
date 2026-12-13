@@ -188,12 +188,10 @@ python3 scripts/regenerate_from_cache.py --check   # 3. 必须报 rewritten=0 un
 ```
 
 > ⚠️ **`rewritten=0` 只证明「抽取确定性」，不证明「没改坏内容」。**
-> 改 `clean_text()` 这类会影响 `content_md` 的函数时，必须额外做**内容完整性核对**：
-> 用新旧两个 extractor 分别抽**未截断**的全文，比对 token 集合（旧 ⊆ 新，丢失数必须为 0）。
-> ⚠️ **别用 `content_snippet` 比对** —— 它是 `content_md[:800]`，
-> 去掉一个 ZWSP 字符后 800 字窗口的**边界会移动** → 长度会变（这是窗口效应，不是内容丢失）。
-> 2026-10-29 实测：全量 799 页中 774 条完全一致、25 条仅空白差异（`\n \n` → `\n\n`）、
-> **分词级 token 丢失数 = 0** ✅
+> 改 `clean_text()` 这类影响 `content_md` 的函数时，必须额外做**内容完整性核对**
+> （新旧 extractor 抽未截断全文，比 token 集合；**别用 `content_snippet`** —— 800 字窗口
+> 去一个 ZWSP 后边界会移动 ⇒ 长度变是窗口效应，非内容丢失）。
+> 方法与 10-29 实测结论见 `references/index-hygiene-and-systemd-env-bugs.md`。
 
 ### ⚠️ `diagnose_byte_change.py` 报 "MIXED" 可能是探针顺序假象（2026-10-29）
 
@@ -259,11 +257,9 @@ index，输出三方字节对比（磁盘当前 / 旧抽取 / 新抽取）+ 差�
 - `NEW 重建 == 磁盘当前` 但 `OLD 重建 != 上次快照` → **可能混合**，用抓取次数/`raw/` mtime 复核
 - 两者都不等于磁盘当前 → on-disk index 不是这两个抽取器生成的（多半是 `regenerate_from_cache.py` 产的）
 
-判据 1/2/3 手工做也行，但脚本一条命令就给出结论（799 页跑两遍约 3–5 分钟，**零网络**）。
-`--old-ref HEAD~1` 可对比更早的 commit。
-
-2026-10-27 实测：OLD 重建 = 2,453,054（= 10-26 快照）、NEW 重建 = 2,453,407（= 磁盘当前），
-479 个条目内容在新旧抽取之间不同 → 判定为本地抽取变更，**上游零变更**。
+判据 1/2/3 手工做也行，但脚本一条命令就给出结论（799 页跑两遍约 3–5 分钟，**零网络**）；
+`--old-ref HEAD~1` 可对比更早的 commit。**10-27 实测**：OLD 重建 == 10-26 快照、
+NEW 重建 == 磁盘当前 ⇒ 判定为**本地抽取变更、上游零变更**。
 
 **字节数变化时，优先查「今天重写了哪些 md 文件」**——比读整份 index 快 100 倍：
 
@@ -524,8 +520,8 @@ curl http://localhost:8643/health
 
 正常返回（inexbot-open 当前 **945** 篇；en/kr 长期稳态 178；姊妹 KB `inexbot` **565** 篇）：
 
-> 📌 **944 的由来**（2026-11-27，**真实上游增长**）：上游重构 `05.JSON-协议` 目录 —— `04.dev-rt`(73) 改名 `05.dev-rt`(72) + 新增 `04.dev-wk`(83)，zh 476→588；`raw/`/`md/` 各 187 个文件当天被真正抓取。旧 `04.dev-rt` 路径实网已 404 ⇒ **改名确凿**，旧 md/raw 成死缓存（不在 index ⇒ 无副作用）。
-> 完整演进链（534→552→636→715→721→795→797→799→817→832→944→**945**）见 `references/crawl-state-index.md`。
+> 📌 **944→945 的由来**（2026-11-27 / 2026-12-11，**真实上游增长**）：上游重构 `05.JSON-协议` 目录（`04.dev-rt`→`05.dev-rt` + 新增 `04.dev-wk`），旧路径实网 404 ⇒ 改名确凿，旧 md/raw 成死缓存（不在 index ⇒ 无副作用）；12-11 再增 1 篇 zh-only（Python servoJ 关节流式控制）。
+> 完整演进链与每轮证据见 `references/crawl-state-index.md`。
 
 > ⚠️ **注意内存/磁盘的时差**：proxy 每 5h 自动重载索引 ⇒ 爬完的那一刻
 > `/health` 仍可能显示**旧值**（若本轮内容变了而重载窗口未到）。
@@ -543,12 +539,12 @@ curl http://localhost:8643/health
 > 历史基线快照见 `references/crawl-state-index.md`（含完整演进链与每轮要点）。
 > 每次良性增长都直接 patch 进 `check_proxy_health.py` 的 `BASELINES`。
 
-> 如果 docs 数与上面对不上，先写一个 `/tmp/check_index.py` 用 `json.loads(Path('.../index.json').read_text())` 看本地索引条数（**不要**直接 `python3 -c "..."`，会被本地 security policy 拦下，见下方陷阱）；若本地已经是新值但 proxy 还显示旧的，说明 proxy 没重启，按下面步骤 4 跑 `sudo systemctl restart hermes-skill-proxy`。注意 proxy 每 5h 才自动重载索引。
+> 若 docs 数与上面对不上：写 `/tmp/check_index.py` 读本地 `index.json` 条数（**不要** `python3 -c "..."`，policy 会拦，见下方陷阱）；若磁盘是新值而 proxy 显示旧值 ⇒ proxy 未重载（每 5h 自动重载，或手动 `sudo systemctl restart hermes-skill-proxy`）。
 
 > ⚠️ **Local security policy 会拦截以下写法**（tirith/vet 扫到就 `approval_required`）：
 > - `curl ... | python3 -m json.tool`（标 `Pipe to interpreter`）
 > - `python3 -c "..."`（标 `script execution via -e/-c flag`）
-> - **`/bin/bash -lic '...'` / `nohup ... &` / `setsid` 这类 wrapper shell 与 shell 级后台包装**（标 `shell command via -c/-lc flag` / `Foreground command uses shell-level background wrappers`）——**对策**：先 `write_file` 写一个外层脚本（如 `/tmp/run_open_crawl.sh`），再 `terminal(background=true, notify_on_complete=true) <脚本路径>` 调起来——走文件路径 policy 不拦。这是「后台启动爬虫」的标准做法（详见上方「爬虫」节）。
+> - **`/bin/bash -lic '...'` / `nohup ... &` / `setsid` 这类 wrapper shell 与 shell 级后台包装**（标 `shell command via -c/-lc flag` / `Foreground command uses shell-level background wrappers`）——**对策**：`write_file` 写外层脚本 → `terminal(background=true, notify_on_complete=true) <脚本路径>`（走文件路径 policy 不拦；详见上方「爬虫」节）。
 > - **`rm <file>.py`**（标 `delete in root path`，**不限后缀、不限路径**：`/tmp/` 下的 `.sh` 与 KB 目录下的脚本都会被拦）。policy 判定的是路径前缀是否在某个 root 列表里，KB 目录也在内 ⇒ **用 `Path.unlink()` 代替 `rm`**。
 > - **命令里出现裸 `&` 字符**（哪怕不是后台意图，如 `find ... -printf '%p\n'` 里的 `%p` 拼接、
 >   或 grep 模式里的 `&`）——2026-10-27 现场验证：`find ... -printf` 的复合命令被判成
@@ -694,7 +690,7 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 
 ### 预警：站点升级到 VitePress v2 alpha 时本 fix 可能失效
 
-2026-09-08 验证：姊妹 KB `inexbot-knowledge-base`（`doc.inexbot.com`）正是这个场景——它升级到了 VitePress v2.0.0-alpha.18，导致旧 sidebar 提取彻底失败（sidebar 完全从 `__VP_SITE_DATA__` 里消失了，被拆到外部 JS chunk）。**对策**：换用 `/sitemap.xml` 作为 link 源。
+姊妹 KB `inexbot-knowledge-base`（`doc.inexbot.com`）正是这个场景（VitePress v2.0.0-alpha.18）——旧 sidebar 提取彻底失败（sidebar 从 `__VP_SITE_DATA__` 消失，拆到外部 JS chunk）。**对策**：换用 `/sitemap.xml` 作为 link 源。
 
 如果 open 站将来也升级到 v2 alpha（看首页 `<meta name="generator" content="VitePress v2...">` 或抓首页 HTML < 2KB），按下面顺序诊断：
 
@@ -798,10 +794,11 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-12.md`
-（**945** 稳态：index.json **3,129,508 bytes**（与 12-11 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-13.md`
+（**945** 稳态：index.json **3,129,508 bytes**（与 12-12 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、e2e **12/12 全 200**、引用链接 **60/60**；全程**零 proxy restart**。
+标准序列全绿、e2e **12/12 全 200**、引用链接 **60/60**；全程**零 proxy restart**；
+ⓘ 本轮修掉一个**假阳性守卫**（远端 ref 判据 ⇒ 三态 unknown，见 §第 0 步）。
 完整数据与逐项判读见该快照文件。）
 
 > 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
@@ -822,11 +819,9 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 **写新快照时只在 SKILL.md 放「最新一轮 + 指针」**，不要再塞多轮正文。
 
 > 🔴 **§陷阱 41 的字符预算漏洞已「治本」** —— 漏点是 §陷阱 44 那段「逐轮列出处数」的统计
-> （每轮都追加一行 ⇒ 每轮吃预算 ⇒ 几轮内顶破上限）。
-> ⇒ 逐轮明细已整体迁到 **`references/trap44-round-by-round.md`**，
+> （每轮追加一行 ⇒ 每轮吃预算 ⇒ 几轮内顶破上限）。
+> ⇒ 逐轮明细整体迁到 **`references/trap44-round-by-round.md`**；
 > SKILL.md 的 §陷阱 44 **只保留可执行的判据** ⇒ **以后每轮不再吃预算**。
-> ⇒ **写新快照时的纪律**：逐轮的「又复现一次」统计**一律进
-> `references/trap44-round-by-round.md`**，**不要**在 SKILL.md 里堆轮次明细。
 >
 > ⚠️ **§陷阱 41：SKILL.md 有 `skill_manage patch` 的 100,000 字符硬上限** ——
 > **这个上限会被每轮的「最新一轮要点」重新吃回来 ⇒ 必须每轮做增量瘦身。**
@@ -1177,7 +1172,7 @@ inexbot = **562**；2026-11-27 起改为 **floor + target** 双阈值判据 —�
 > **`references/proxy-health-baseline-semantics.md`**
 > 与 **`scripts/test_proxy_health_regression.py`**。
 
-基线随站点增长而漂移——crawl 跑完后若 docs 数比基线高、且 `/health` 显示 `loaded=True`、三个 locale 都在（zh/en/kr 各自条目数 > 0），属良性增长。判定「真故障」至少要看：docs 数是否**骤降**（如 552 → 100，说明 sidebar 提取挂了）/ 任一 locale 条目数变成 0 / `loaded` 变成 `false`。
+基线随站点增长而漂移——crawl 跑完后若 docs 数比基线高、且 `/health` 显示 `loaded=True`、三个 locale 都在，属良性增长。判定「真故障」至少要看：docs 数是否**骤降**（如 552 → 100 ⇒ sidebar 提取挂了）/ 任一 locale 归零 / `loaded` 变成 `false`。
 
 ### ⚠️ `index.json` 必须原子写（2026-10-28 已修）
 
@@ -2063,6 +2058,14 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > # exit 2 = 无法判定（不是 git 仓库 / git 不可用）
 > ```
 > ⇒ **第 0 步就跑它**，比手敲三条 git 命令更不容易漏。
+> ⭐⭐ **2026-12-13 修正**：远端判定**遍历所有 tracking ref**
+> （`sshcheck/main` → `origin/main` → `upstream/main`，取第一个含 HEAD 的）——
+> 原实现只看 `sshcheck/main`，而它**只**由显式 `git fetch <ssh-url> main:...` 刷新，
+> 走 HTTPS push 时留在旧值 ⇒ **在推送已成功的仓库上误报**（假阳性守卫，§陷阱 47）。
+> ⭐⭐⭐ 且**三态**：**一个远端 ref 都没有** ⇒ push 状态是**未知**（全新 clone / 未 fetch），
+> **不是「没推」** ⇒ 输出 `unknown` + exit 0 —— **「未知」≠「否」**，
+> 默认分支的取值直接决定守卫是「恒绿」还是「恒红」。
+> 回归：`scripts/test_round_recovery_remote_refs.py`（**5 方向**）。
 >
 > **⇒ 收尾（第 7 步）必须逐个核验「报告点名的每个新增物」**，而不是只看「主体工作已入库」：
 >

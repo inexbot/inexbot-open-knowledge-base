@@ -85,6 +85,104 @@ ap.add_argument("--files", nargs="*", default=None)
 
 ---
 
+## 四之二、第 4 条方向：「查不到证据」必须输出**未知**，不能默认落到布尔分支
+
+> 2026-12-13 实测（`check_round_recovery.py` 的远端 ref 判据）。
+
+### 现象
+
+守卫的逻辑是「遍历所有远端 tracking ref，若**一个都不含 HEAD** ⇒ 报『NOT in the remote』+ exit 1」。
+
+但**全新 clone / 尚未 `fetch` 过**的仓库**一个远端 ref 都没有**
+（`git rev-parse refs/remotes/<x>/main` 全部失败）⇒
+此时 push 状态是**未知（unknown）**，**不是「没推」**。
+
+⇒ 守卫在**健康**的仓库上持续报「没推」⇒ **假阳性守卫**（§陷阱 47 的又一实例：恒红）
+⇒ cron 每轮都以为「上一轮没入库」⇒ 触发无谓的补做。
+
+### 修正：把二态改成**三态**
+
+| 证据 | 判定 | 退出码 | 输出 |
+|---|---|---|---|
+| 某个 ref 含 HEAD | **True** = 确已推送 | 0 | `HEAD in remote : True` |
+| 有 ref，但都不含 HEAD | **False** = **确未推送**（真故障） | 1 | `NOT in the remote` |
+| **一个 ref 都没有** | **None** = **未知** | 0 | `HEAD in remote : unknown` |
+
+```python
+if checked:
+    in_remote = False          # 有证据：确实没推
+else:
+    in_remote = None           # 没证据：未知，不是「否」
+```
+
+### ⭐ 通则
+
+> **「未知」≠「否」。**
+> 守卫遇到「查不到证据」时，正确输出是**明说未知**，
+> 而不是默认落在某个布尔分支上——
+> **默认分支的取值，直接决定了守卫是「恒绿」还是「恒红」。**
+
+⇒ **回归测试必须有一条「无任何远端 ref」的样本**（本轮即第 5 个用例），
+否则这条路径永远没被走过。
+
+---
+
+## 四之三、⚠️ **「测试跑不过」时，先怀疑测试工具链本身**
+
+> 2026-12-13 实测：`test_round_recovery_remote_refs.py` 首跑 `REGRESSION_FAIL: 1/4`，
+> 而**被测守卫本身是对的**。真凶在 harness 里，有**两个独立的坑**。
+
+### 坑 ①：把 `git` 重复传了一遍
+
+```python
+# ❌ 错
+GIT = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
+subprocess.run(["git", "-C", str(repo), *GIT, "commit", "-qm", "init"])
+#    ⇒ 实际执行：git -C <repo> git -c user.email=... commit
+#    ⇒ git 把第二个 "git" 当成【子命令】
+#    ⇒ git: 'git' is not a git command.
+#    ⇒ 合成仓库【零 commit】⇒ 每个用例的前提都不成立 ⇒ 全挂
+
+# ✅ 对
+GIT_CFG = ["-c", "user.email=t@t", "-c", "user.name=t"]
+subprocess.run(["git", "-C", str(repo), *GIT_CFG, "commit", "-qm", "init"])
+```
+
+> 💡 **通用探针**：在合成仓库里造完状态后，
+> **先单独验一条「commit 真的成功了」**（`git rev-parse HEAD` 非空），
+> 再跑其余用例。否则「测试失败」会被误读成「被测逻辑有 bug」——
+> 本轮就差点这么判（差点去改一个**没有 bug** 的守卫）。
+
+### 坑 ②：被测脚本 copy 进合成仓库后**没 `git add`**
+
+```python
+# ❌ 错：复制出来的是未跟踪文件
+target.write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+
+# ✅ 对：跟踪它，别污染被测对象的状态
+target.write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+_run("add", "-A", cwd=repo)
+_commit(repo, "add guard under test")
+```
+
+> ⚠️ 未跟踪文件 ⇒ `git status --porcelain` **永远**报脏 ⇒
+> 被测守卫**永远** exit 1 ⇒ 所有「必须 exit 0」的用例**全挂**，
+> 且失败原因与被测逻辑**毫无关系**。
+> ⚠️ 同一族的另一个变体：造「未推送」样本时，
+> 用 `update-ref <ref> <HEAD~1>`（**落后一个 commit**），
+> **不要**用全 0 的 sha —— 全 0 会让 `git rev-parse` 失败（rc=128）⇒
+> 那个 ref 会被当成「不存在」⇒ 判据根本走不到。
+
+### ⭐ 通则
+
+> **合成样本失败时，先问「样本本身成立吗」，再问「被测逻辑对吗」。**
+> 三件事按这个顺序验：
+> ① **前提真的建立了**（commit 成功 / ref 存在 / 文件被跟踪）；
+> ② **失败输出是否指向被测逻辑**（看 stderr 里的第一行错误）；
+> ③ 才是判据本身。
+
+---
+
 ## 五、可复用的模板
 
 **守卫脚本**（`scripts/check_xxx.py`）：
