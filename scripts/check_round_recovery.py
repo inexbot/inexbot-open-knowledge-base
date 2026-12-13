@@ -62,17 +62,67 @@ def main() -> int:
 
     log = git("log", "--oneline", "-3") or ""
     head = git("rev-parse", "HEAD") or ""
-    remote_head = git("rev-parse", "refs/remotes/sshcheck/main") or ""
 
+    # ---- remote check: try EVERY known remote-tracking ref --------------
+    #
+    # 2026-12-12: this used to look at `refs/remotes/sshcheck/main` ONLY.
+    # That ref is only refreshed by an explicit `git fetch <ssh-url> main:...`.
+    # When the previous round pushed over HTTPS (`git push origin main`), the
+    # push updated `refs/remotes/origin/main` but left `sshcheck/main` at its
+    # old value => this script reported
+    #     [WARN] working tree clean but HEAD is NOT in the remote.  (exit 1)
+    # even though the push had succeeded and `merge-base` against
+    # `origin/main` said YES.  A FALSE POSITIVE on a guard is exactly the
+    # failure class of SKILL.md trap 47 -- it cries wolf on a healthy repo.
+    #
+    # Fix: consider every remote-tracking ref we know about and report the
+    # FIRST one that contains HEAD.  Only if NONE contains HEAD do we warn.
+    remote_refs = [
+        "refs/remotes/sshcheck/main",
+        "refs/remotes/origin/main",
+        "refs/remotes/upstream/main",
+    ]
+    remote_head = ""
     in_remote = None
-    if head and remote_head:
-        in_remote = subprocess.run(
-            ["git", "-C", str(REPO), "merge-base", "--is-ancestor", head, "refs/remotes/sshcheck/main"],
-            capture_output=True, timeout=60).returncode == 0
+    matched_ref = None
+    checked = []
+    for ref in remote_refs:
+        ref_head = git("rev-parse", ref) or ""
+        if not ref_head:
+            continue
+        checked.append((ref, ref_head))
+        if head and subprocess.run(
+            ["git", "-C", str(REPO), "merge-base", "--is-ancestor", head, ref],
+            capture_output=True, timeout=60).returncode == 0:
+            in_remote = True
+            remote_head = ref_head
+            matched_ref = ref
+            break
+    else:
+        # No ref contained HEAD.
+        #
+        # If we saw at least one remote-tracking ref, we KNOW the answer:
+        # HEAD is genuinely not in any of them -> real "not pushed".
+        # If we saw NONE, the push state is simply UNKNOWN (fresh clone /
+        # no fetch yet).  Reporting that as "not in the remote" would be a
+        # false positive (trap 47 again), and reporting it as "in the
+        # remote" would be an overclaim.  -> "unknown".
+        if checked:
+            remote_head = checked[0][1]
+            in_remote = False
+        else:
+            in_remote = None
+            unknown_remote = True
+    if not checked and in_remote is None:
+        unknown_remote = True
+    else:
+        unknown_remote = False
 
     out = {
         "head": head,
         "remote_head": remote_head,
+        "matched_ref": matched_ref,
+        "refs_checked": [r for r, _ in checked],
         "head_in_remote": in_remote,
         "dirty_count": len(dirty),
         "dirty": dirty,
@@ -85,8 +135,13 @@ def main() -> int:
     else:
         print("=== round-0 recovery check ===")
         print(f"  HEAD              : {head[:12] or '(unknown)'}")
-        print(f"  remote (sshcheck) : {remote_head[:12] or '(unknown)'}")
-        print(f"  HEAD in remote    : {in_remote}")
+        print(f"  remote (matched)  : {remote_head[:12] or '(unknown)'}"
+              + (f"  via {matched_ref}" if matched_ref else ""))
+        if len(checked) > 1:
+            others = ", ".join(f"{r.split('/')[2]}@{h[:8]}" for r, h in checked
+                               if r != matched_ref)
+            print(f"  other refs        : {others}")
+        print(f"  HEAD in remote    : {in_remote if not unknown_remote else 'unknown'}")
         print(f"  dirty entries     : {len(dirty)}")
         for ln in dirty:
             print(f"      {ln}")
@@ -123,7 +178,20 @@ def main() -> int:
     if in_remote is False:
         print("[WARN] working tree clean but HEAD is NOT in the remote.")
         print("       push is required (push failure != work not committed).")
+        print("       -> If you already pushed, this may be a STALE remote-tracking")
+        print("          ref: `sshcheck/main` is only refreshed by an explicit")
+        print("          `git fetch <ssh-url> main:refs/remotes/sshcheck/main`.")
+        print("          Refresh it, then re-run. See")
+        print("          references/git-push-transport-recovery.md")
         return 1
+    if in_remote is None:
+        # Unknown push state (no remote-tracking ref available).  Not a
+        # failure: the work IS committed locally, which is what this guard
+        # primarily asks.  Say so honestly instead of crying wolf.
+        print("[OK] previous round's work is committed (push state UNKNOWN:")
+        print("     no remote-tracking ref available to verify against).")
+        print("     -> nothing to redo this round; continue with the standard sequence.")
+        return 0
     print("[OK] previous round's work is committed and in the remote.")
     print("     -> nothing to redo this round; continue with the standard sequence.")
     return 0
