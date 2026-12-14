@@ -288,3 +288,101 @@ git add -A && git commit   ← 提交的是「瘦身过」的版本
 ⇒ **接手动作本身就可能是那个把文件推过红线的动作。**
 ⇒ **第 0 步除了核验「有没有入库」，还要核验「继承进来之后还剩多少预算」。**
 
+---
+
+## 十、⭐⭐ 2026-12-13 实测：一轮要压 **5 次**才回到健康余量 ⇒ 压点要「批量找」而非逐个试
+
+### 实测数据
+
+| 阶段 | 字符数 | 余量 |
+|---|---|---|
+| 开局（继承 12-12 的改动后） | 98,940 | 1,060 |
+| 本轮写入快照指针 + 守卫修正段后 | **99,453** | **547** ⛔ 红线 |
+| 压 #1「增长演进链散文」 | 99,389 | 611 |
+| 压 #2「内容完整性核对细节 → references 指针」 | 99,270 | 730 |
+| 压 #3「字节变更实例 + docs 数排查段」 | 99,144 | 856 |
+| 压 #4「policy wrapper shell 条 + VitePress v2 实例」 | 99,065 | 935 |
+| 压 #5「§陷阱 41 逐轮明细指针 + 最新一轮附注」 | **98,955** | **1,045** ✅ |
+
+⇒ **一轮写入的净增约 **+513 字符**，需要 **5 处压点**才能抵消。
+⇒ **压点必须「一次找齐 5 处」**，而不是「压一处 → 量 → 再找一处」（那样要 5 轮工具往返）。
+
+### ✅ 有效的做法：先扫「超长行 + 带日期散文」批量列候选
+
+```python
+# /tmp/find_long_lines.py —— 一次列出最长的 14 行 + 行号，供批量挑选压点
+lines = SKILL.read_text(encoding="utf-8").splitlines()
+for n, i, s in sorted(((len(l), i+1, l[:110]) for i, l in enumerate(lines)),
+                       reverse=True)[:14]:
+    print(f"{n:5d}  L{i:5d}  {s}")
+```
+
+⇒ **长行 = 可压点的代理指标**：本轮 5 处压点里有 **4 处**是「把 200–350 字符的长行压成 100–150 字符」。
+⇒ 再叠加 `grep -n "2026-\|现场验证\|实测："` 找**带日期的会话细节散文**。
+
+### ⚠️⚠️ 压点脚本的两个实操坑（本轮各踩一次）
+
+**坑 ①：多行 `old` 字符串对不上单行源码。**
+本轮前两个压点脚本用**多行** `old`（带 `\n`）去匹配**单行**源码 ⇒ `not in out` ⇒
+脚本按设计 **abort**（这是对的！没写盘）⇒ 浪费一轮工具调用。
+⇒ **写压点脚本前先 `grep -n` 看目标在文件里到底是几行**，
+再决定用单行还是多行 `old`。
+⇒ **abort 优于写坏**：脚本里保留「`not in out` ⇒ `SystemExit("ABORT: ...")`」这道保险。
+
+**坑 ②：一次改多处 ⇒ 中途失败全盘皆输。**
+本轮把 5 处压点写进**一个**脚本 ⇒ 第 2 处的 `old` 匹配失败 ⇒
+**整个脚本 abort ⇒ 前面成功的部分也没落盘**。
+⇒ **每处压点一个脚本**（或严格「先全部校验、再统一写盘」）——
+本轮改成「一脚本一处」后连续 5 次一次通过。
+
+### ✅ 推荐的压点脚本骨架（本轮实测 5/5 一次通过）
+
+```python
+from pathlib import Path
+import os
+
+p = SKILL_PATH
+text = p.read_text(encoding="utf-8")
+
+old = "..."      # ← 单行或多行，按 grep 看到的真实形态写
+new = "..."
+
+if old not in text:
+    raise SystemExit("ABORT: block not found verbatim:\n" + old[:160])
+out = text.replace(old, new, 1)
+
+out.encode("utf-8")                    # ← 自证可编码（§陷阱 60）
+before, after = len(text), len(out)
+print("chars before:", before, "after:", after, "saved:", before - after)
+if after >= before:
+    raise SystemExit("ABORT: no savings")
+
+tmp = p.with_suffix(".md.tmp")          # ← 原子写（§陷阱 60）
+tmp.write_text(out, encoding="utf-8")
+os.replace(tmp, p)
+print("written atomically")
+```
+
+⇒ **三道保险**：① 匹配不到就 abort（不写盘）；② `encode` 自证；③ 原子写。
+⇒ **原子写必须用 `p.with_suffix(".md.tmp")`？—— ❌ 注意**：
+`SKILL.md` 的 suffix 是 `.md` ⇒ `with_suffix(".md.tmp")` 得 `SKILL.md.tmp` ✅ 可用；
+但对**无 suffix** 的路径 `with_suffix` 会抛 `ValueError` ⇒ 通用写法是
+`Path(str(p) + ".tmp")`。
+
+### 📌 压完的核验清单（不必重跑全套守卫）
+
+```bash
+python3 scripts/check_heading_dups.py --files SKILL.md   # new 必须为 0
+grep -c '^```' SKILL.md                                   # 围栏计数必须为偶数
+/usr/bin/python3 scripts/measure_skill_md_chars.py        # 余量 ≥ 1000
+```
+
+⇒ 本轮压完实测：headings 64 = HEAD 64（new=0）、围栏 **124**（偶数）、
+余量 **1,045** ✅。
+
+### ⚠️ 一句提醒：压点会**改动判据的措辞**，要保证判据没被压没
+
+本轮压掉的 5 处里有 4 处是「复述 → 指针」，但**每处都保留了可执行的判据**
+（如「别用 `content_snippet` 比对」「`update-ref` 用 `HEAD~1` 不要用全 0 sha」）。
+⇒ **压缩的是叙述，不是判据** —— 压完自己再读一遍 diff，确认每条判据还在。
+

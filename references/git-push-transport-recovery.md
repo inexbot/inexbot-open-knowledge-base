@@ -96,3 +96,72 @@ python3 /tmp/probe_git.py
 ⇒ 探针的作用是**回答「该不该切 SSH」**，不是**回答「push 成功了吗」**。
 ⇒ 探针 3/3 OK 仍可能 push 失败（12-07 实测：探针全通，push 依然静默失败）。
 ⇒ **判据只有一个**：`merge-base --is-ancestor <commit> refs/remotes/origin/main`。
+
+---
+
+## 六、2026-12-13 实测：新变体「HTTPS push 报 `Empty reply from server`」
+
+### 现象
+
+第一次 HTTPS push（**强制了 `http.version=HTTP/1.1` + 低速阈值**）失败：
+
+```
+fatal: unable to access 'https://github.com/inexbot/inexbot-open-knowledge-base.git/':
+       Empty reply from server
+```
+
+⇒ **注意这不是静默超时**（12-01/12-07 那种「exit 0 + 输出全空」），
+而是**明确的 exit 128 + 一行 fatal** ⇒ 至少**看得见失败**（比静默好）。
+
+### ⭐ 处置顺序：**先复探，再决定**
+
+按 §三的顺序，第一步（强制 HTTP/1.1 重试）**已经失败** ⇒ 直接进第 2 步？
+**本轮的做法是：先复探 socket，再切 SSH** —— 因为 §一 已记录
+「socket 探针会**假绿**」，但**反过来也成立**：探针可能**假红**（端口短暂不通）。
+⇒ 复探的收益是**确认切 SSH 是必要的**，避免在「探针其实只是抖动」时多切一次通道。
+
+| 时刻 | 443 探针 | 真实 push | 结论 |
+|---|---|---|---|
+| push 前 | 3/3 OK | ✅ 成功（`0a6dfce`） | 正常 |
+| 第二次 push 前 | 3/3 OK（0.07s） | ❌ **`Empty reply from server`** | ⚠️ **探针假绿** |
+| 复探（push 失败后立即） | 3/3 OK / 22 3/3 OK | ❌ 仍失败 | ⇒ **不是探针抖动** ⇒ 切 SSH |
+| **SSH push** | — | ✅ **一次成功**（`0a6dfce..1d09c75`） | 处置正确 |
+
+⇒ **「复探」这一步的真正作用**：区分「探针恰好在抖」与「HTTPS 传输层确实坏了」。
+
+### ⚠️ 切 SSH 后必须做的两件事
+
+1. **用 SSH 直查远端复核**（不要只看 push 的返回值）：
+
+   ```bash
+   git fetch git@github.com:<owner>/<repo>.git main:refs/remotes/sshcheck/main
+   git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "ANCESTOR=YES"
+   ```
+
+2. ⚠️ **SSH push 不更新 `refs/remotes/origin/main`** ⇒ `git status -sb` 会显示**假象 ahead N**
+   ⇒ 需要 `git update-ref refs/remotes/origin/main <sha>` 修正，
+   否则**下一轮的守卫会误判「HEAD 不在远端」**（§四之二 / 三态判据的老大徒）。
+   ⇒ 更稳的做法：**守卫本身改成遍历多个 tracking ref**（本 skill 已改，见 §陷阱 44 段）。
+
+### 📌 本轮完整的失败→恢复链（可照抄）
+
+```bash
+# 1) HTTPS push（带 HTTP/1.1 + 低速阈值）
+GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME=999 \
+  timeout 200 git -c http.version=HTTP/1.1 push origin main
+#    ⇒ fatal: ... Empty reply from server          (exit 128)
+
+# 2) 复探通道（判定「该不该切 SSH」）
+python3 /tmp/probe_git_channel.py                    # 443 3/3 OK, 22 3/3 OK
+
+# 3) 切 SSH（一次性语法，**不改动 remote 配置** —— 两个 KB 共用同一份仓库配置）
+timeout 120 git push git@github.com:<owner>/<repo>.git main:main
+#    ⇒ 0a6dfce..1d09c75  main -> main              (exit 0)
+
+# 4) SSH 直查复核
+git fetch git@github.com:<owner>/<repo>.git main:refs/remotes/sshcheck/main
+git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "ANCESTOR=YES"
+```
+
+⚠️ **第 3 步的 `git push <url> <refspec>` 一次性语法**（不是 `git remote set-url`）
+—— 后者是**全局副作用**，两个 KB 的 cron 共用同一份仓库配置，改了会影响对方。
