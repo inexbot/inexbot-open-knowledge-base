@@ -794,8 +794,8 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-14.md`
-（**945** 稳态：index.json **3,129,508 bytes**（与 12-13 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-15.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 3 轮**与 12-13/12-14 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 标准序列全绿、e2e **12/12 全 200**、引用链接 **60/60**；全程**零 proxy restart**；
 ⓘ 上轮被打断 ⇒ **「核验清单的来源」是 `git status`，不是「报告」**（见 §第 0 步）。）
@@ -1848,103 +1848,39 @@ hermes cron list 2>&1 | grep -A 80 "Last run" | head -120
 > ⇒ **完整恢复手册见 `references/cron-round-recovery-playbook.md`**。
 
 
-### ⚠️ 姊妹 KB 的 cron 会在同窗口 restart proxy → 你的探针可能拿到 `RemoteDisconnected`（2026-10-30）
+### ⚠️ 姊妹 KB 同窗口 restart proxy → 探针拿到 `RemoteDisconnected`；journal 计数必须按进程切片
 
-**现象**：本轮 11:15:35 我 restart proxy → PID 1779750；**11:16:37 姊妹 KB 的 cron 又 restart 了一次**
-→ PID 1779868。恰好把我那次 HTTP 探针打成 `RemoteDisconnected: Remote end closed connection without response`。
+**判读表**（500 = 检索真崩 / `RemoteDisconnected` = 被并发 restart 打断 /
+000 = 客户端 `-m` 太小 / 502 = gateway 侧超时、检索成功）；
+`journalctl -u <unit>` 统计的是**全部历史**（跨几十次 PID）⇒ 必须用
+`ps -o lstart=` + `date -d` 转单参数后再 `--since`（含空格会被当成多个参数）。
 
-**判读表**：
+> 📌 完整版（现象、实测数据、命令）见 `references/shared-proxy-service-pitfalls.md` §陷阱 11–12（姊妹 KB 权威版）。
 
-| 现象 | 含义 |
-|---|---|
-| **500** | 检索真的崩了（slug 契约断裂 / index 读取异常） |
-| **RemoteDisconnected** | ⚠️ **大概率是被并发 restart 打断**，不是检索故障 → 先 `ps` / `systemctl status` 看 PID 是否刚变 |
-| 000（客户端 timeout） | 客户端 `-m` 给太小，proxy 上游 read timeout 现为 **300**（2026-10-31 起，原 120）→ 客户端用 `-m 360` |
-| 502 | gateway 侧超时，检索成功 |
+### ⚠️ 反查 md 文件时「URL → index key」的归一化：只做**最小必要**替换
 
-2026-10-30 实测：PID 从 1779750 变成 1779868，且 journal 里有 `Stopping/Started` → 确认是姊妹 KB 并发 restart。
+`index.json` 的 key 是**混合编码态**（中文 percent-encoded、`&`/`+` 为字面）
+⇒ ✅ 只替换 `%26`/`%2B`（实测 47/47 命中）；❌ **不要整体 `unquote()`**
+（那是「整体解码」语义，会把中文那半边也解掉 ⇒ key 对不上 ⇒ **误报「md not found」**）。
 
-### ⚠️ journal 的 500/502 计数**必须按当前进程启动时间切片**（2026-11-01 实测）
-
-```bash
-PID=$(pgrep -f hermes-skill-proxy.py | head -1)
-TS=$(date -d "$(ps -o lstart= -p $PID)" "+%Y-%m-%d %H:%M:%S")
-sudo -n journalctl -u hermes-skill-proxy.service --since "$TS" --no-pager | grep -c '" 500 -'
-```
-
-`journalctl -u <unit>` 统计的是**该 unit 的全部历史**，跨越几十次进程重启
-（每次部署一个新 PID）→ 历史故障被算到今天头上。
-
-> ⚠️ **`ps -o lstart=` 的输出不能直接喂给 `--since`**（含空格 + 会被当成多个参数），
-> 必须先 `date -d ... "+%Y-%m-%d %H:%M:%S"` 转成单参数时间戳，否则 journalctl 直接报错退出。
-
-2026-11-01 实测：按当前进程切片 → `Unknown key`=0 / HTTP 500=**0** / HTTP 502=**0**；
-**全量历史** HTTP 500 = **606**、502 = **24**（都是几十次重启前的老账）。
-→ **两个都要看**：全量历史判断有没有老问题，进程切片判断当前状态。
-
-> 📌 完整版见 `references/shared-proxy-service-pitfalls.md` §陷阱 11–12（姊妹 KB 权威版）。
-
-### ⚠️ 反查 md 文件时「URL → index key」的正确归一化 → 整体 `unquote()` 会破坏「混合编码态」（2026-11-09 实测，姊妹 KB 侧同样适用）
-
-**姊妹 KB `inexbot-knowledge-base` 2026-11-09 实测踩到，本 KB 同样适用** ——
-两个 KB 共用同一个 proxy，`index.json` 的 key 编码形态规则一致。
-
-**规则（`index.json` 的 key 是**混合编码态**）**：
-
-| 字符 | `index.json` 的 key | proxy 返回的 url | 需要的动作 |
-|---|---|---|---|
-| 中文 | **percent-encoded** | 同左 | **不动** |
-| `&` / `+` | 字面 | `%26` / `%2B` | 逐个替换 |
-
-⇒ **✅ 正确做法：只替换这两个字符**
-
-```python
-key = path.replace("%26", "&").replace("%2B", "+")
-```
-
-⇒ **❌ 不要整体 `unquote(path)`** —— 它是「整体解码」语义，会把中文那半边的 `%XX` 也解掉
-→ key 对不上 → **误报「md not found」**。
-
-**实测命中率（47 条 proxy 结果）**：
-
-| 策略 | 命中 |
-|---|---|
-| 只替换 `%26` / `%2B` | **47 / 47** ✅ |
-| 整体 `unquote(path)` | **1 / 47** ❌ |
-
-> ⚠️ **这是「审计脚本自己的查表 bug」，不是 KB 故障** —— 那次实测里被误报的那条
-> md 确实在磁盘上（17,916 字节），proxy 也正确读到了正文。
-> **假阳性指纹**：孤儿 md 数**不等于**条目数、且只有**个位数**条目报缺
+> ⚠️ **这是「审计脚本自己的查表 bug」，不是 KB 故障** ——
+> 假阳性指纹：孤儿 md 数**不等于**条目数、且只有**个位数**条目报缺
 > （真·slug 契约断裂的特征是 **0/N + 孤儿=全量**）。
 >
-> 💡 **通则**：**规范化只做「已知差异的最小集合」**，不要用「更大的解码器」
-> 去覆盖混合编码态。先列出**两边到底哪几个字符的编码态不同**，再逐个替换。
->
-> 📌 完整版见 `references/shared-proxy-service-pitfalls.md` §陷阱 24（姊妹 KB 权威来源）。
+> 📌 完整版（含命中率表、按 KB 分派规则）见
+> `references/shared-proxy-service-pitfalls.md` §陷阱 24–25（姊妹 KB 权威来源）。
 
 ### ⚠️ 自己拼 md 文件名 → 漏掉 `.md` 后缀 → **假阳性**（2026-11-01 实测）
 
-proxy 的 `_md_slug_candidates(path)` 返回的是**不带 `.md` 后缀的 slug**，调用方要自己拼后缀：
-
-```python
-for slug in mod._md_slug_candidates(k):
-    if (MD / (slug + ".md")).exists():   # ← 必须自己拼 ".md"
-        ok = True
-        break
-```
-
-漏掉后缀 → 报「0/N 全部 unresolved」，看着像 **slug 契约断裂**——
-**但线上完全正常**。**判据**：若「检索链路实测」正常（`snippet_len=4000`、正文命中）
-却报 slug 契约断裂，**几乎一定是自己的检查脚本写错了**。
-契约真断裂的表现是**检索侧** 800 字静默降级或 HTTP 500，不是这个。
-
-> ⚠️ 另：`_md_slug_candidates()` 可能返回**超长**文件名候选 →
-> `Path.exists()` 会抛 `OSError [Errno 36]` → 必须 `except OSError: continue` 兜住，
-> 否则**检查脚本自己**先崩掉。
+proxy 的 `_md_slug_candidates(path)` 返回**不带 `.md` 后缀**的 slug
+⇒ 调用方必须自己拼 `(MD / (slug + ".md"))`，漏掉 ⇒ 报「0/N 全部 unresolved」，
+看着像 slug 契约断裂，**但线上完全正常**。
+**判据**：若「检索链路实测」正常（`snippet_len=4000`）却报契约断裂，
+**几乎一定是自己的检查脚本写错了**（契约真断裂 = 检索侧 800 字静默降级或 HTTP 500）。
+另：候选可能超长 ⇒ `Path.exists()` 抛 `OSError [Errno 36]` ⇒ 必须 `except OSError: continue`。
 
 > 📌 **完整版（含并发 commit 竞态、policy 拦截总清单、基线速查）见
-> `references/shared-proxy-service-pitfalls.md`** —— 那是两个 KB 共享的权威来源，
-> 姊妹 skill `inexbot-knowledge-base` 里有同一份。
+> `references/shared-proxy-service-pitfalls.md`** —— 两个 KB 共享的权威来源。
 
 > 🔴 **2026-11-13 又踩了一次 `python3 -c`** —— 就在**收尾阶段**（想打印 index.json 的
 > 条目数 + 字节数，一个「顺手」的验证命令），被 policy 拦成 `approval_required`。
