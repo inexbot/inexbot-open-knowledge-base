@@ -794,11 +794,11 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-15.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 3 轮**与 12-13/12-14 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-16.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 4 轮**与 12-13/12-14/12-15 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 标准序列全绿、e2e **12/12 全 200**、引用链接 **60/60**；全程**零 proxy restart**；
-ⓘ 上轮被打断 ⇒ **「核验清单的来源」是 `git status`，不是「报告」**（见 §第 0 步）。）
+ⓘ 上轮 `Last run` = **`ok`** 却仍留 3 处未入库 ⇒ **「只有 `git status` 能定性」**（见 §第 0 步）。）
 
 > 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
 > 与各轮快照文件** —— SKILL.md 只保留**可执行的判据**，不再堆逐轮会话细节。
@@ -1427,6 +1427,20 @@ python3 $SK/scripts/check_proxy_health.py
 > 💡 **第 2 步以前每次都要手写**（10-29 三修之后一直没自动化守卫），
 > 10-31 已固化成 `scripts/check_index_hygiene.py`。
 > 第 4 步 exit 1 或第 3 步 exit 1 → 本轮 cron 算**失败**，要在报告里点名。
+>
+> 📌 **第 2b 步（2026-12-16 新增，姊妹库同窗口带来的守卫）**：**重复块检测** ——
+> ```bash
+> /usr/bin/python3 $SK/scripts/check_duplicate_blocks.py SKILL.md references/*.md
+> /usr/bin/python3 $SK/scripts/test_check_duplicate_blocks.py   # 4 样本回归
+> ```
+> **为什么不可省**：**「重复」不是「缺失」** ⇒ 前面所有守卫（frontmatter / 表格形态 /
+> 快照计数 / 引用存在性 / 标题重复）**全都查不出来** —— 文档只是**多了**内容，
+> 没有一行是坏的 ⇒ **恒绿**（§陷阱 47）。
+> ⚠️ 与 `check_heading_dups.py` **互补不重叠**：那条查「**标题**重复且只比 git HEAD」，
+> 这条查「**任意内容块**重复、无 git 依赖」（连**已提交**的损坏也能查出来）⇒ **两条都要跑**。
+> ⚠️ **假红比假绿更危险**（§陷阱 62）：守卫报出的「故障」在动手改文件之前，
+> **先用合成样本复现一次** —— 否则会在**完好的文件**上制造真损坏。
+> 回归已含 `QUOTED_FENCE` 样本（blockquote 里的围栏代码块复用是**合法**的）。
 >
 > ⚠️ **姊妹 KB 的 `verify_kb.py` 不能当本库的验收标准**（2026-11-20 实测）：
 > 姊妹那版有 4 条 check 是**为「zh-only 且 md:index = 1:1」的单语言库**写的 ——
