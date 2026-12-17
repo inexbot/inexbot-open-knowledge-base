@@ -128,6 +128,218 @@ WRITTEN OK
 
 ⚠️ **断言失败 ⇒ abort 且不写文件**（`raise SystemExit` 要在 `write_text` **之前**）。
 
+### 规则 4/5/6：**写盘本身**也必须内建断言 —— 否则一次编码失败能毁掉整个文件（2026-12-12 实测）
+
+规则 1/2/3 全部是**内容**维度的断言：引用名、表格形态、frontmatter、覆盖。
+**但「这份文本能不能被写出去」是第四类维度** —— 本轮实测漏掉它 ⇒ **SKILL.md 被写成 0 字节**。
+
+**现场（2026-12-12）**：压缩 SKILL.md 的脚本写盘时报
+
+```
+UnicodeEncodeError: 'utf-8' codec can't encode characters in position 19460-19461: surrogates not allowed
+```
+
+**而 `SKILL.md` 已被截断为 0 字节**（`git diff --stat` 显示 `2181 -`）。
+
+**两个独立根因**：
+
+1. **星象配对被写成两个孤立代理项**（而不是星号字符）——
+   Python 源码里的 `\ud83d\udccc` 解析后是**两个独立 surrogate**（`U+D83D` / `U+DCCC`），
+   **不是** U+1F4CC。两者在 Python 内部不等价：
+   正确的 U+1F4CC 会归一为 UTF-8，而**孤立代理项在 UTF-8 中不存在** ⇒ `UnicodeEncodeError`。
+   ⚠️ 同源风险：工具链/编辑器在传递文本时可能把星象字符**拆成两个 `\uXXXX` 逃离序列**。
+2. **`Path.write_text()` 是「先截断、后编码」** ——
+
+   ```python
+   def write_text(self, data, ...):
+       with self.open(mode='w', ...) as f:   # <- 打开即截断为 0
+           return f.write(data)             # <- 编码异常在这里才抛出
+   ```
+
+   ⇒ **编码异常抛出时，文件已经是 0 字节。**
+
+**✅ 三条修法**：
+
+```python
+# 规则 4：写盘前修复代理项（孤立对 -> 真字符）
+def fix_surrogates(s):
+    res, i, n = [], 0, len(s)
+    while i < n:
+        o = ord(s[i])
+        if 0xD800 <= o <= 0xDBFF and i + 1 < n:
+            o2 = ord(s[i + 1])
+            if 0xDC00 <= o2 <= 0xDFFF:
+                res.append(chr(0x10000 + ((o - 0xD800) << 10) + (o2 - 0xDC00)))
+                i += 2
+                continue
+        res.append(s[i]); i += 1
+    return "".join(res)
+
+# 规则 5：自证可编码 —— 异常要在写盘之前抛出
+out = fix_surrogates(out)
+try:
+    out.encode("utf-8")
+except UnicodeEncodeError as e:
+    raise SystemExit("ABORT: output not encodable (would truncate the file): %s" % e)
+
+# 规则 6：原子写入
+tmp = TARGET.with_suffix(TARGET.suffix + ".tmp")
+tmp.write_text(out, encoding="utf-8")
+os.replace(tmp, TARGET)      # 成功则原子替换；失败则原文件完整
+```
+
+### 规则 0：**动手之前先备份**（本轮实测的救命稻草）
+
+```bash
+cp SKILL.md /tmp/SKILL.md.bak-$(date +%Y%m%d-%H%M)
+```
+
+⇒ **恢复所需的是「备份或 git」，不是「重跑压缩脚本」** ——
+重跑会**再遇上一次同一个错**（脚本本身的错没被修掉）。
+本轮用 `git checkout -- SKILL.md` 一步恢复，`sha256sum` 与备份完全一致。
+
+⚠️ **无备份时的兜底**：只要文件在 git 里，`git checkout -- <file>` 就能回到 HEAD 版本
+⇒ **压缩前确认工作树里没有别的未入库改动**（否则 `git checkout` 会把它们一起丢掉！）。
+
+### ⭐ 断言清单现在是**两类五项**
+
+| 类别 | 断言 | 挡住什么 |
+|---|---|---|
+| **内容类 ①** | 非目标引用名一个都没丢 | 悬空链接（**注意：允许姊妹库交叉引用**） |
+| **内容类 ②** | 每个表格行仍以 `\|` 开头且以 `\|` 结尾 | 整张表渲染塌掉 |
+| **内容类 ③** | frontmatter 完整 | skill 认不出 / 拒载 |
+| **内容类 ④** | 每个目标实体仍有索引行（快照覆盖） | 表层检查全绿但索引表缺入口 |
+| **可写类 ⑤** | `out.encode("utf-8")` 通过 + 原子写入 | **文件被写成 0 字节** |
+
+⚠️ **断言 ① 的姊妹库例外**（2026-12-12 实测踩到）：
+`references/upstream-url-form-drift.md` **不在本库**，但**存在于姊妹库** ⇒ 合法引用（§0.15 坑①）。
+断言若不区分，会**恒定红灯**（§陷阱 47）：
+
+```python
+SISTER = Path("/home/ecs-user/.hermes/skills/productivity/inexbot-open-knowledge-base")
+for r in lost:
+    if "crawl-state-" in r:
+        continue
+    if not (REPO / r).exists() and not (SISTER / r).exists():
+        lost_non_target.add(r)      # 两边都没有 => 才是真丢失
+```
+
+⚠️ **断言自己也会写错**（本轮同轮实测）：「小节标题丢失」断言的字面量写成 `「第 0.9 步`，
+而实际头部是 `**第 0.9 步` ⇒ 断言恒红。
+⇒ **看到 abort 先看 `git diff --stat`**：文件没被动过 ⇒ 是**断言**错了，不是文档坏了。
+
+### 规则 8：**「追加一条」写成「重写整个文件」—— 第 6 类损坏**（2026-12-16 实测）
+
+规则 1–7 都在**写盘前**拦「写坏」。本条讲的是**写盘成功、但内容被大面积删掉**。
+
+**现场（2026-12-15）**：一个只想**追加一条陷阱**的脚本，
+把 `references/shared-proxy-service-pitfalls.md` **整个重写**成
+「文件头 + 新增的那一条 + 一个被截断的旧标题」：
+
+```
+git diff --stat  ->  40 insertions(+), 3,471 deletions(-)
+3,538 行 / 60 陷阱   ->   107 行 / 3 陷阱
+```
+
+⇒ 陷阱 2–60 的**全部正文**消失，**跨 KB 的共享知识**一次性丢失。
+
+**为什么所有守卫都漏掉它**（这是**第 6 类损坏**，与前 5 类并列）：
+
+| 守卫 | 结果 | 为什么 |
+|---|---|---|
+| `check_skill_md_integrity.py`（四问） | ✅ 全绿 | 校验 3 查的是**快照文件数**（被删的是共享文档）；校验 4 查「引用了但不存在」—— 文件**还在**，只是内容被掏空 |
+| `check_snapshot_index_coverage.py`（五问） | ✅ 全绿 | 快照索引行一个都没少 |
+| `check_duplicate_blocks.py` | ✅ 全绿 | **重复 ≠ 缺失** —— 内容少了，不是重复了 |
+| `check_shared_pitfalls_structure.py` | ✅ 全绿 | 只剩 3 个**完整** section ⇒ 结构自洽 |
+
+⇒ **前 5 类损坏（缺失 / 重复 / 表格畸形 / 悬空引用 / 不可编码）全部查不出这一类。**
+
+**✅ 判据：看 diff 的「规模」，不要只看「脏不脏」**
+
+```bash
+git diff --stat -- references/     # 删除行数 ≫ 预期 ⇒ 立刻人工看 diff
+```
+
+⚠️ **`git status --short` 只能告诉你「脏了」，不能告诉你「坏成什么样」** ——
+12-15 那轮工作树里就带着 3,471 行删除，**整整泄漏了一天**没人发现。
+⇒ **判据从「工作树是否干净」升级为「diff 的规模是否合理」**。
+
+**⭐ 已固化为守卫脚本**（不要再靠人工看 diff）：
+
+```bash
+/usr/bin/python3 scripts/check_mass_deletion.py          # exit 0 = 无可疑删除规模
+/usr/bin/python3 scripts/test_check_mass_deletion.py     # REGRESSION_OK（五样本）
+```
+
+判据 = **diff 规模**（删除行数 ≥ 200 且删除占比 ≥ 10%）＋ **单位量收缩**
+（`## 陷阱 N` 计数 / 行数 vs HEAD）—— **不是**「文件变小」这种模糊判据
+（否则正常压缩会恒红）。
+
+**✅ 修复套路（已验证有效）**：
+
+1. `git checkout -- <file>` 从 HEAD 恢复（**恢复靠备份/git，不靠重跑脚本**）
+2. ⭐ **先把损坏版本备份到 `/tmp`** ——
+   **里面的新内容往往正是那一轮想保存的知识**
+   （本轮据此捞回了「陷阱 62」——只 `git checkout` 会连它一起丢掉）
+3. 用**带断言的脚本**重做那次追加（规则 1–7 全套）
+4. **原子写入** ⇒ 断言在写盘前 abort ⇒ 文件未被写坏
+
+> 💡 **通则**：**「恢复」与「捞回新内容」是两件事。**
+> `git checkout` 只做前者；后者必须先 `cp` 到 `/tmp`。
+> ⇒ **顺序永远是：先备份损坏版本 → 再 `git checkout` 恢复 → 再带断言重做。**
+
+### 规则 7：**断言要断言「整行」，不要断言「子串」**（2026-12-14 实测，第 N 次复发）
+
+上面那个断言写错是**字面量写错**。本轮踩到的是**形态错误**：
+断言用了**子串计数**，而该子串在文档里**合法地出现了两次**。
+
+**现场（2026-12-14）**：压缩 SKILL.md 后补空行，我写的是
+
+```python
+# ❌ 子串断言
+assert out.count("§陷阱 17。") == 1
+```
+
+而该串在文件里出现 **2 次**：
+
+1. 我刚插入的 `> 完整版见 references/shared-proxy-service-pitfalls.md §陷阱 17。`
+2. **12-05 段里本来就有的合法引用** `references/shared-proxy-service-pitfalls.md §陷阱 17。`
+
+⇒ `count == 1` 恒不成立 ⇒ **assert 在写盘前炸掉，文件未被写坏**
+⇒ 改用**整行相等**匹配后通过。
+
+> ⚠️ **为什么这会造成「恒红」**：子串断言假定「该串在文档里唯一」，
+> 但**同一份 reference 可以在多个章节被合法引用** —— 这是文档的正常形态，不是损坏。
+> ⇒ 断言一旦用子串计数，就会**恒定红灯**（§陷阱 47：告警疲劳 ⇒ 真故障被淹没）。
+
+**✅ 正确形态：按「整行相等」计数**（并对每个目标断言恰好命中一行）：
+
+```python
+# ✅ 整行相等断言
+TARGETS = [
+    "> 📌 完整版见 `references/shared-proxy-service-pitfalls.md` §陷阱 5 + §陷阱 16。",
+    "> 📌 完整版见 `references/shared-proxy-service-pitfalls.md` §陷阱 10。",
+    "> 完整版见 `references/shared-proxy-service-pitfalls.md` §陷阱 17。",
+]
+for t in TARGETS:
+    n = sum(1 for l in lines if l == t)          # ← 整行相等，不是子串
+    assert n == 1, (t, n)
+
+# 插入后再验一次（写入的是拼接后的字符串）
+for t in TARGETS:
+    assert out.split("\n").count(t) == 1, t
+```
+
+💡 **通则**：**断言的对象要和你要保护的对象同粒度。**
+你要保护的是「那一行没被改动」⇒ 就断言**整行相等**；
+用子串计数只是「顺便检查一下」，却会因合法的第二处引用而误报。
+
+> 📌 **同源提醒**：§0.22 / 规则 1 说的「匹配唯一性」用的是
+> `l.startswith(prefix)` —— 那已经是**行首前缀**匹配（不是全文子串），
+> 比子串计数安全得多。**但它仍有一个盲区**：
+> 若文档里**合法地有两行以同一 prefix 开头**，它同样会误报。
+> ⇒ 此时应把 prefix 取得**更长**（长到能唯一标识那一行），而不是放松断言。
+
 ## ⭐ 最容易被误解的一点：**断言是「防自己」的**
 
 本轮 abort 抓到的是**压缩脚本自己的 bug**（顺序写反），
@@ -189,6 +401,78 @@ WRITTEN OK
 | 2026-12-07 | 95,768 | 4,232 ⚠️ |
 | 2026-12-08 | **95,383** | **4,617** ⚠️ |
 | 2026-12-09 | **92,869** | **7,131** ✅ |
+| 2026-12-11 | **93,031** | **6,969** ⚠️ |
+| 2026-12-12 | **90,615** | **9,385** ✅ |
+| 2026-12-13 | **97,106** | **2,894** 🔴 ⚠️（>1500 行归零后只能压正文） |
+| 2026-12-14 | **94,925** | **5,075** ✅（优先级 ③：压正文复述，净省 2,181） |
 
 ⇒ **每轮净增 +1,200～3,000 字符 ⇒ 4–10 轮需再压一次**。
 ⇒ **余量低于 5,000 时就该动手**，别等 patch 被拒（§陷阱 53）。
+
+⭐ **2026-12-12 实测：压「单行超长索引行」这条路已经走完**
+本轮实测 `>1500 字符`的表格行**已是 0 行**（上一轮已压过）⇒
+改用**优先级 ③：压正文里与 references 重复的复述** ——
+把 §0.9/§0.10/§0.15/§0.19/§0.22 五段里的**长篇现场实录**（具体日期、PID、逐条命令输出）
+压成「**结论 + 判据**」，细节移交 `references/`（原文才是权威来源）。
+⇒ 实测净省 **2,494 字符**（93,109 → 90,615），余量回到 9,385。
+
+⭐⭐ **2026-12-14 实测：优先级 ③ 的「前提断言」——
+压缩前必须逐个核实「被删掉的内容在 reference 里确实存在」**
+
+优先级 ③（删正文里与 references 重复的复述）**有删除知识的风险**：
+如果那段正文**并不真的**在 reference 里（reference 写得比正文简略），
+删掉它就是**净损失**，而且**四问/五问/重复块守卫全都查不出来**
+（它们只查「没弄坏」「没丢失 reference 名」「没重复」，
+**没有一个查「被删的正文内容是否还在别处存在」**）。
+
+**✅ 做法：把「被复述的内容确实在 reference 里」写成一条写盘前断言。**
+
+```python
+# 压缩前：逐个核实 authoritative reference 里真的含有被删掉的内容
+pit = (REPO / "references/shared-proxy-service-pitfalls.md").read_text(encoding="utf-8")
+need_in_pit = [
+    "## 陷阱 5：git commit message",     # 每个要压掉的小节对应的 reference 锚点
+    "## 陷阱 10：proxy 上游 read timeout",
+    "## 陷阱 17：proxy 的 300s 上游 timeout",
+    "## 陷阱 21：判「重载链是否还活着」",
+    "纯 ASCII",                          # 以及该小节里的关键判据短语
+    "read timeout=120",
+    "elapsed 是否**精确等于**",
+]
+for s in need_in_pit:
+    if s not in pit:
+        raise SystemExit("ABORT: shared pitfalls does NOT contain %r -- refusing to compress" % s)
+```
+
+⚠️ **断言清单要按「被压掉的小节」逐个列**，不能只查一两个锚点 ——
+**漏查一个 = 那一节的正文知识就永久消失了**（而且没有守卫会报警）。
+
+> 💡 **通则（对「压缩 / 合并 / 批量改写」的通用纪律）**：
+> **删除型改写与修改型改写的风险不同** ——
+> 修改型错了能靠 git diff 看出来；**删除型错了可能「看起来完全正常」**
+> （文档更短、更整齐、守卫全绿），**但知识已经没了**。
+> ⇒ **凡是删除正文内容的压缩，都必须自带一条「内容已迁移到别处」的断言。**
+
+⭐ **2026-12-14 的完整压缩实绩**（可作为优先级 ③ 的样板）：
+
+| 被压掉的小节 | authoritative 来源 | 省下 |
+|---|---|---|
+| `git commit message 含中文会被 tirith 拦下` | 共享 pitfalls §陷阱 5 + §陷阱 16 | ~900 |
+| `proxy 上游 read timeout 120s 太短` | 共享 pitfalls §陷阱 10 | ~1,150 |
+| `proxy 的 300s timeout 仍短于 gateway 的 900s` | 共享 pitfalls §陷阱 17 + `proxy-timeout-layer-anatomy.md` | ~1,300 |
+
+压缩后的**保留形态**（每个小节 6–10 行）：**标题**（锚点必须留）+ **决策要点**（1–2 句）
++ **关键判据**（如「502 ≠ 检索崩，先量网关真实耗时」）+ **权威指针**（`📌 完整版见 … §陷阱 N`）。
+⇒ 净省 **2,181 字符**（97,106 → 94,925），余量回到 **5,075** ✅
+
+⚠️ **压缩后必跑**（本轮全绿）：四问校验（`--baseline-snapshots` 传**当前**快照数）
+＋ 第五问（快照索引覆盖）＋ 重复块守卫（§0.24）。
+⚠️ **压缩正文时最容易踩的格式坑**：删掉小节正文时**把下一个 `###` 标题前的空行一起删了**
+⇒ Markdown 标题紧贴上一行（渲染仍可，但与其余小节不一致）。
+⇒ **压缩后要专门查一遍「每个 `###` 标题前一行是否为空行」**：
+
+```python
+bad = [(i+1, lines[i-1][:70]) for i, l in enumerate(lines)
+       if l.startswith("### ") and i > 0 and lines[i-1].strip() != ""]
+assert not bad, bad          # 有命中 ⇒ 补空行（用整行相等断言，勿用子串）
+```
