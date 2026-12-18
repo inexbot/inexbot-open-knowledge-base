@@ -251,6 +251,105 @@ sha1sum <sister>/scripts/check_duplicate_blocks.py scripts/check_duplicate_block
 
 ---
 
+## 二之四、🔴🔴 移植的脚本**自身带硬编码路径** ⇒ 在新库里「姊妹」解析成**自己** ⇒ 假红（2026-12-17 实测）
+
+> ⭐ **本条是 §二之三「移植三步」的一个补丁**：§二之三 说「移植后**立刻跑一遍**」，
+> 但**「跑一遍」只证明脚本在姊妹库里能用** ⇒ **「跑通」≠「可移植」**。
+> ⇒ **第 ② 步必须额外做一件 §二之三 没写的事**：**在被移植的那个库里跑它**。
+
+### 现场
+
+本轮从姊妹库移植 `check_skill_md_integrity.py`（「四问」完整性守卫）
+⇒ 移植后跑姊妹的回归 → **REGRESSION_OK** ✅
+⇒ 用 `--skill-dir` 指向**本库**跑 → **exit 1**，报 3 个 reference「不存在」：
+
+```
+[FAIL] 不存在: references/proxy-runtime-freshness.md
+[FAIL] 不存在: references/proxy-slug-contract-break.md
+[FAIL] 不存在: references/vitepress-v2-alpha-migration.md
+```
+
+### 根因：脚本里的「姊妹目录」是**写死的**
+
+```python
+# 姊妹库那份（原样）
+DEFAULT_SKILL_DIR = Path.home() / ".hermes/skills/productivity/inexbot-knowledge-base"
+SISTER_SKILL_DIR  = Path.home() / ".hermes/skills/productivity/inexbot-open-knowledge-base"
+#                                                                    ^^^^^^^^^^^^^^
+#                        写死指向「姊妹」—— 在姊妹库里它恰好是「自己」
+```
+
+⇒ 在**姊妹库**里跑：`skill_dir` = `inexbot`、`SISTER_SKILL_DIR` = `inexbot-open`
+⇒ **一切正常**，姊妹自己**永远看不出问题**。
+
+⇒ 移植到**本库**后跑：`skill_dir` = `inexbot-open`、
+而 `SISTER_SKILL_DIR` **仍是** `inexbot-open`
+⇒ 「姊妹目录」= **它自己** ⇒ **合法的姊妹交叉引用全部被判「不存在」**
+⇒ **在完好的仓库上 exit 1（假红）**。
+
+### ✅ 判据（移植时必须加查）
+
+| # | 检查 | 命令 | 结论 |
+|---|---|---|---|
+| ① | 脚本里有没有**写死的库名 / 目录路径** | `grep -n "inexbot\|kb/\|home/ecs-user" <script>` | 有 ⇒ **进入 ②** |
+| ② | 那个写死路径**是不是恰好等于被检目录** | 跑 `--skill-dir <本库>` | 相等 ⇒ **就是本条** |
+| ③ | 报错列出的「缺失项」**在姊妹库里是否真实存在** | `ls <sister>/references/<name>` | **存在** ⇒ **假红确认**（真缺失才该报） |
+
+> ⭐ **最省事的判法**：**把「缺失项」逐个 `ls` 姊妹库** ——
+> **在姊妹库里存在的东西，不可能是「缺失」** ⇒ 必是脚本的解析逻辑错了。
+
+### ✅ 修法（让脚本**按被检目录推导**姊妹，而不是写死）
+
+```python
+_SIBLING_SKILL_DIRS = (
+    Path.home() / ".hermes/skills/productivity/inexbot-knowledge-base",
+    Path.home() / ".hermes/skills/productivity/inexbot-open-knowledge-base",
+)
+
+def sister_dirs_for(skill_dir):
+    """Every sibling KB dir except the one being checked."""
+    target = Path(skill_dir).resolve()
+    out = []
+    for d in _SIBLING_SKILL_DIRS:
+        try:
+            if d.resolve() != target:
+                out.append(d)
+        except OSError:
+            continue
+    return out
+```
+
+调用点：`if any((d / "references" / name).exists() for d in sister_dirs_for(skill_dir)):`
+
+### ✅ 修完的**双向**验证（不能只测一边）
+
+| 方向 | 命令 | 期望 |
+|---|---|---|
+| 本库脚本查**本库** | `check_skill_md_integrity.py --skill-dir <本库>` | **exit 0**（37 个引用全在） |
+| 本库脚本查**姊妹库** | `check_skill_md_integrity.py --skill-dir <姊妹库>` | **exit 0**（34 个引用全在） |
+| 回归仍绿 | `test_skill_md_integrity.py` | **REGRESSION_OK**（case1 exit 0 / case2 exit 1） |
+
+⚠️ **只测「本库查本库」会漏掉一半**：改完之后脚本仍可能对**别的库**失准
+⇒ **双向都跑**才证明「按被检目录推导」真的生效。
+
+### 💡 通则：把「可移植性」提升为移植的第 ④ 步
+
+> **§二之三 的移植三步**：① 判定 KB 无关 → ② 移植后立刻跑一遍 → ③ sha1 双向核对
+> ⇒ **本条补上第 ④ 步：④ 扫描脚本内部的写死路径，并在「被移植的那一侧」跑一次。**
+>
+> ⭐ **「KB 无关」有两种含义，别混**：
+> - **无 KB 专属硬编码** ⇒ 逻辑对两个库都一样（§二之三 判的是这个）；
+> - **不写死任何一侧的路径** ⇒ 换库运行时行为不变（**本条判的是这个**）。
+>
+> ⇒ **一个脚本可以「无专属硬编码」却「写死了某个库的路径」** ⇒ 两个判据**都要查**。
+
+### ⚠️ 修本库那份，**不要替姊妹库改**
+
+姊妹库那份**仍带硬编码** ⇒ **那是它自己 cron 的职责**（两库 cron 同窗口跑，
+本 skill 不要代提交）。⇒ **在快照里点名 + 写清可采纳的修法**即可。
+
+---
+
 ## 三、⚠️ 同步之后还会再分叉 ⇒ sync 必须是**最后一步**（§陷阱 27 当场第二次命中）
 
 2026-12-04 实测：本轮**已经**同步过一次（3255 行 / `d203688023f4`），

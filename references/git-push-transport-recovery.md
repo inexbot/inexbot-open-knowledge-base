@@ -165,3 +165,71 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "ANCEST
 
 ⚠️ **第 3 步的 `git push <url> <refspec>` 一次性语法**（不是 `git remote set-url`）
 —— 后者是**全局副作用**，两个 KB 的 cron 共用同一份仓库配置，改了会影响对方。
+
+---
+
+## 七、🔴 2026-12-17 实测：**push 撞上 Hermes 的 60 秒前台工具上限** ⇒ push **根本没跑完**
+
+### 现象（本轮真实卡点）
+
+```bash
+timeout 120 git -c http.version=HTTP/1.1 push origin main 2>&1 | tail -10
+```
+
+⇒ 返回 **`Command timed out after 60s`** / `exit_code=124`
+⇒ **输出里连一行 `To github.com:` 都没有**。
+
+### ⭐ 关键点：**这不是「传输层失败」，是「工具把命令掐死了」**
+
+前面 §一/§六 记录的失败都是**传输层**问题（HTTP/2 framing、静默超时、`Empty reply`），
+判据是「push 报错了 / 输出空了」。
+
+**本轮不同**：**push 可能压根没机会完成** —— Hermes 的前台 `terminal` 调用有
+**~60 秒硬上限**（§爬虫节已记录：`terminal(wait,...)` 与 `process(poll)` 的 timeout
+都被**静默 clamp 到 ~60s**）⇒ **`timeout 120` 这层包装根本没机会生效**
+⇒ 命令在 60s 被 harness 杀掉 ⇒ **push 处于「可能已部分推送、也可能没推」的不确定态**。
+
+### ⚠️ 危险在哪：**别把 `exit 124` 读成「传输失败」**
+
+- 若误判为「HTTPS 通道坏了」⇒ 会**先切 SSH 重推一遍**（浪费，但**不算错**）；
+- 若误判为「push 成功了」⇒ **工作没入库，下一轮 `git pull` 会静默丢掉**（**真故障**）。
+
+⇒ **唯一安全的判据仍然是 `merge-base --is-ancestor`**，与其它失败变体一致。
+
+### ✅ 处置：把 push 放到**后台**，不要占用前台调用
+
+```bash
+# ✅ 正确：后台跑，绕开 60s 前台上限
+terminal(background=true, notify_on_complete=true) \
+  command="cd <repo> && timeout 300 git -c http.version=HTTP/1.1 push origin main > /tmp/push-open.log 2>&1"
+
+# 之后用 os.kill 循环 / wait_pid.py 等它退出，再看 /tmp/push-open.log
+```
+
+⚠️ **日志要带 KB 名后缀**（`/tmp/push-open-<日期>.log`）⇒ 不与姊妹库互相覆盖。
+
+### ⭐ 更好的做法：**先用 SSH 通道**（实测一次成功、且 5 秒内完成）
+
+```bash
+timeout 120 git push git@github.com:<owner>/<repo>.git main:main
+```
+
+⇒ SSH push **通常 5 秒内完成** ⇒ 天然落在 60s 前台上限**之内**
+⇒ **在时间预算紧张时，SSH 通道比「后台跑 HTTPS」更省事**。
+⇒ 仍然**不改动 remote 配置**（一次性语法，两个 KB 共用同一份仓库配置）。
+
+### ⚠️ 收尾纪律：**push 未核验 = 本轮未收尾**
+
+若本轮结束时 push **没有拿到 `merge-base --is-ancestor` 的结论**：
+
+| 处置 | 说明 |
+|---|---|
+| **报告里必须点名** | 「commit 已完成（`<sha>`），**远端状态未核验**」 |
+| **不要**写「已提交并推送」 | 那会让下一轮误以为无需补做 |
+| 下一轮第 0 步**独立核验** | `check_round_recovery.py` 会报「HEAD in remote: False」⇒ **只补 push，不重写内容** |
+
+⇒ 本轮实测：commit `a6beefa` 已完成（11 个文件，+1454/−56，含全部 5 个新增文件），
+但 HTTPS push 被 60s clamp 掐断 ⇒ **报告里明确写「push 未完成、远端未核验」**，
+并留下「下一轮只需补 push」的处置说明 ⇒ **下一轮按「只补 push，不重写内容」处理**。
+
+---

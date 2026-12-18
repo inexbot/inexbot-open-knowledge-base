@@ -790,14 +790,13 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-17.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 5 轮**与 12-13/12-14/12-15/12-16 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-18.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 6 轮**与 12-13/12-14/12-15/12-16/12-17 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 标准序列全绿、e2e **12/12 全 200**、引用链接 **60/60**；全程**零 proxy restart**；
-ⓘ 上轮 `Last run` = **`ok`** 却仍留 3 处未入库 ⇒ **「只有 `git status` 能定性」**（见 §第 0 步）；
-⭐ 本轮移植姊妹库**第 6 类损坏守卫**（大规模删除）⇒ 移植后当场发现姊妹版
-`SISTER_SKILL_DIR` **写死** ⇒ 在本库把「姊妹」解析成自己 ⇒ **3 个合法交叉引用被误报缺失**
-⇒ **已修**（`sister_dirs_for()`）⇒ **「姊妹的成品 ≠ 可用的成品」**。）
+ⓘ 上轮 `Last run` = **`error:`** 留 **5 处未入库 + HEAD 未入远端** ⇒ **补 push 不重写**（见 §第 0 步）；
+⭐ 本轮修掉一处**同文件内自相矛盾的过期数值**（`-m 360` vs 11-05 修正的 `-m 1860`）
+⇒ **压点不能只搬会话细节，也要顺手校验数值**。）
 
 > 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
 > 与各轮快照文件** —— SKILL.md 只保留**可执行的判据**，不再堆逐轮会话细节。
@@ -1005,7 +1004,7 @@ curl -s -m 60 -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8643/v1/
 >
 > ⚠️ **2026-10-31 更新：proxy 上游 read timeout 已从 120s 提到 300s**
 > （proxy repo commit `a331618`，`HERMES_TIMEOUT` 环境变量可覆盖）。
-> **客户端 `-m` 必须大于 proxy 的上游 timeout → 用 `-m 360`**（`-m 240` 现在偏小）。
+> **客户端 `-m` 必须大于 proxy 的上游 timeout** —— **现值见下方 11-05 修正（`-m 1860`）**。
 > ⚠️ **这个缺陷曾导致真实用户故障**：查长手册类问题**随机 502**
 > （2/4 失败，精确卡在 120.1s），而 `/health` 绿灯、检索链路 PASS、引用链接 200 **全部照常**——
 > **只有真正打一次完整请求才暴露**。
@@ -1860,18 +1859,11 @@ hermes cron list 2>&1 | grep -A 80 "Last run" | head -120
 > **先核验事实，再决定要不要补做** —— 否则要么重复劳动，要么漏掉真缺口。
 >
 > ⚠️ **2026-11-28 实测修正了本条的一个常见误读**：**「带 `error:` ⇒ 工作没入库」是错的**。
-> 三轮实测对照（11-20 / 11-25 / 11-27，同为 `error: HTTP 429`）：
->
-> | 轮次 | 实测未入库处数 | 磁盘产物质量 | 正确动作 |
-> |---|---|---|---|
-> | 11-20 | **0 处** | 实质工作**已入库**（顺序对：改→commit→push→写报告） | **不必补做**，只需说明「已独立核验」 |
-> | 11-25 | **7 处** | 产物**有效** | 补做 commit+push，**不重写内容** |
-> | 11-27 | **6 处** | 产物**全部有效**（含一个「只差跑一次回归测试」的判据修复） | 补跑那**一个**测试 + commit + push |
->
+> 三轮实测对照（11-20 / 11-25 / 11-27，同为 `error: HTTP 429`）= **0 / 7 / 6 处**未入库
 > ⇒ **被打断的轮次，其磁盘产物通常比它的报告更可信** ——
 > **尤其别把「只差跑一次测试」的产物重写一遍**（跑那一次测试几分钟，
 > 重写一遍反而可能引入新 bug）。
-> ⇒ **完整恢复手册见 `references/cron-round-recovery-playbook.md`**。
+> ⇒ **对照表 + 判读顺序 + 完整恢复手册见 `references/cron-round-recovery-playbook.md` §二**。
 
 
 ### ⚠️ 姊妹 KB 同窗口 restart proxy → 探针拿到 `RemoteDisconnected`；journal 计数必须按进程切片
@@ -2067,11 +2059,6 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > 📌 **逐轮明细表 + 各轮现场细节见 `references/trap44-round-by-round.md`** ——
 > 本文件只保留**可执行的判据**（§一 / §三 / §四 / §八 / §九 / §十 都在那份里），
 > **不要再往这里堆轮次统计**（那是 §陷阱 41 的字符预算漏洞）。
->
-> ⭐ **「11-26 那轮尤其值得记」**：它的 `Last run` = **`ok`**、报告写「遗留：无」，
-> 却留下 **1 个未跟踪文件** `references/skill-manage-patch-verification.md`
-> —— **内容完全有效**（记录 `skill_manage patch` 的「假失败」误报），**只是从未 `git add`**
-> ⇒ 「报告点名的每个新增物」逐个核验这一步，**真的救回了一个文件**。
 
 ### ⚠️ 共享文件必须在**自己轮次的最后**同步（2026-11-01 实测）——但**不能盲目覆盖**（2026-11-02 修订）
 
@@ -2250,7 +2237,11 @@ sha1sum ~/.hermes/skills/productivity/{inexbot,inexbot-open}-knowledge-base/refe
 > 报 `DUPLICATE_HEADING` 且本库无独有 section ⇒ **直接 `cp` 姊妹**，不要调合并参数。
 > 完整判据与命令见 **`references/shared-file-sync-integrity.md`**
 > （⭐ 含 **§二之二：姊妹的改动是「合法收敛版」而非孤儿** ⇒ 处置是**照常采纳**；
-> **§二之三：姊妹带来本库没有的新脚本** ⇒ 移植三步 + 为什么要写进标准序列）。
+> **§二之三：姊妹带来本库没有的新脚本** ⇒ 移植三步 + 为什么要写进标准序列；
+> **§二之四（2026-12-17 新增）：移植的脚本**自身带硬编码路径** ⇒ 在新库里「姊妹」解析成
+> **自己** ⇒ 假红 ⇒ 移植要查的**第 ④ 步 + 双向验证**）。
+> 📌 本轮三条教训的**摘要 + 最小复现**见
+> **`references/portability-and-push-clamp-lessons-2026-12-17.md`**。
 >
 > ⚠️ 相关：姊妹 KB 的 agent 会直接改**本 skill 的 SKILL.md**（见姊妹那份 §陷阱 13）——
 > 看到 `_warning: ... was modified by sibling subagent` 时，
@@ -2347,9 +2338,15 @@ cd <repo> && timeout 120 git push git@github.com:owner/repo.git main:main
 > ⚠️ **复核用的 fetch 也必须带 `-c http.version=HTTP/1.1`**，否则复核动作自己会撞同一个错。
 > ⭐ **2026-12-13 新变体**：HTTPS push 报 **`Empty reply from server`**（exit 128，
 > **不是**静默超时）⇒ 探针仍 3/3 OK（**假绿**）⇒ **复探后直接切 SSH**（`0a6dfce..1d09c75` 一次成功）
-> ⇒ ⚠️ **SSH push 不更新 `refs/remotes/origin/main`** ⇒ `git status -sb` 显示**假象 ahead N**
+> ⇒ ⚠️ SSH push 不更新 `refs/remotes/origin/main` ⇒ `git status -sb` 显示**假象 ahead N**
 > ⇒ 要么 `git update-ref` 修正，要么**守卫改成遍历多个 tracking ref**（本 skill 已改）。
-> ⚠️ socket 探针别用 `python3 -c`（§陷阱 56）⇒ 写成 `.py` 再跑。
+> ⭐ **2026-12-17 新变体（§七）**：push **撞上 Hermes 的 60 秒前台工具上限** ⇒
+> `exit 124` + **输出连 `To github.com:` 都没有** ⇒ **这不是传输层失败，是工具把命令掐死了**
+> ⇒ **`timeout 120` 那层包装根本没机会生效** ⇒ push 处于**不确定态**
+> ⇒ **处置：优先用 SSH 通道**（通常 5 秒内完成，天然落在上限内），
+> 否则**后台跑** push（`terminal(background=true)` + 日志带 KB 名后缀）
+> ⇒ ⚠️ **`exit 124` 绝不能读成「push 成功了」** ⇒ 唯一判据仍是 `merge-base --is-ancestor`。
+> socket 探针别用 `python3 -c`（§陷阱 56）⇒ 写成 `.py` 再跑。
 > 完整判读表见 **`references/git-push-transport-recovery.md`**。
 
 - `http.version=HTTP/1.1`：规避 HTTP/2 framing layer 报错；
