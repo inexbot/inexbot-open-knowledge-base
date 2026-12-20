@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.51.0
-last_verified: 2026-12-08
+version: 1.52.0
+last_verified: 2026-12-19
 author: Hermes Agent
 license: MIT
 metadata:
@@ -713,6 +713,9 @@ open 站将来若也升级（首页 `<meta name="generator" content="VitePress v
 **端到端请求探针**（`scripts/check_e2e_request.py` 的原理、状态码判读表、
 为什么前 4 步全绿也替代不了它）见 `references/e2e-request-probe.md`。
 
+**快照数值纪律**（后台长任务的数字必须等任务结束再写 —— 「⏳ 待回填」判据、
+自检命令、受这条约束的数字清单）见 `references/snapshot-numeric-discipline.md`。
+
 **线上进程环境变量守卫**（`scripts/check_proxy_env.py` —— 校验「补丁真的上线了」，
 hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同时比对
 `/etc` 部署版与 repo 模板两份 unit）见 `references/proxy-deployment-verification.md`。
@@ -790,13 +793,14 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-19.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 7 轮**与 12-13 … 12-18 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-20.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 8 轮**与 12-13 … 12-19 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、e2e **12/12 全 200**（46.8–123.4s）、引用链接 **60/60**；全程**零 proxy restart**；
-🔴 §陷阱 44 第 25 次复现：上轮 `Last run` = **`ok`（没被打断）** 仍留 **5 处未入库**
-⇒ 逐条读 diff 确认有效 ⇒ **不重写** ⇒ `git add -A` 补做入库（commit `f076c72`）；
-⭐ 本轮做**增量瘦身**（余量 726 < 1,000 安全线 ⇒ 先压后写）⇒ 98,943 字符，
+标准序列全绿、e2e **12/12 全 200**（49.1–176.5s）、引用链接 **60/60**；全程**零 proxy restart**；
+🔴 §陷阱 44 第 26 次复现：上轮 `Last run` = **`ok`（没被打断）** 仍留 **4 处未入库**
+⇒ 逐条读 diff 确认有效（两个新脚本**实跑过**）⇒ **不重写** ⇒ `git add -A` 补做入库；
+⭐ 本轮**增量瘦身**（余量 156 < 1,000 安全线 ⇒ 先压后写）⇒ 98,728 字符（压 5 处，−1,116），
+⭐ **顺带修掉一处过期数值**（SKILL.md 写 floor=944，实际脚本 12-12 起已是 945），
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
@@ -809,7 +813,9 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 > ⇒ **第 0 步无条件跑 `scripts/check_round_recovery.py`**（`Last run` 是 `ok` 也必须跑）。
 > ⚠️ **上一轮带 `error:` ⇒ 它的报告结论一律作废**（§陷阱 14），
 > 但**磁盘产物通常有效** ⇒ **先核验事实，再决定要不要补做**（别重写内容）。
-> 逐轮明细见 `references/trap44-round-by-round.md`。
+> 逐轮明细见 `references/trap44-round-by-round.md`（**§十四 = 12-20**：第 26 次复现
+> + ⭐ **「压点要顺手校验当前值」**——本轮压点时查出 floor=944 是过期值）；本轮 SKILL.md 瘦身压点见
+> `references/skill-md-char-budget-governance.md` §三。
 
 **历史快照正文已全部移出本文件**（11-18 起）——
 完整历史见 **`references/crawl-state-index.md`**（快照索引 + 每轮要点），
@@ -817,7 +823,7 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 **写新快照时只在 SKILL.md 放「最新一轮 + 指针」**，不要再塞多轮正文。
 
 > ⚠️ **收尾核验前先 `cd` 到本仓库** —— `git cat-file -e HEAD:<path>` 的 `<path>`
-> 是**相对仓库根目录**的 ⇒ **在别的目录跑会假报 `FAIL`**（2026-12-18 实测：7 个新增物里 5 个假 FAIL）
+> 是**相对仓库根目录**的 ⇒ **在别的目录跑会假报 `FAIL`**
 > ⇒ 判据：**同一批文件一处 FAIL 一处 OK ⇒ 先怀疑工作目录/路径基准**，别去重写已入库的内容。
 > ⇒ 📌 收尾核验清单 + 该误报的完整处置见 `references/cron-round-recovery-playbook.md` §四。
 >
@@ -1006,12 +1012,9 @@ curl -s -m 60 -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8643/v1/
 > 实测要 **21 秒**才返回，小 prompt 也要 ~4 秒。客户端 timeout 给小了会误判成失败。
 > 判据是「**没有 500**」，不是「拿到 200」。
 >
-> ⚠️ **2026-10-27 新坑：`-m 60` 会拿到 `http_code=000`（超时），别误判成检索崩了。**
-> gateway 侧慢会被 proxy 回成 **502**，而**客户端**若给 `-m 60`，则先于 proxy 返回
-> → 拿到 `000` + exit code 28。
+> ⚠️ **2026-10-27 新坑：`-m` 太小会拿到 `http_code=000`（超时），别误判成检索崩了。**
+> gateway 侧慢会被 proxy 回成 **502**，而**客户端**若先超时则拿到 `000` + exit 28。
 > 拿到 **000** 时**不要**当成检索故障——它是客户端 timeout，不是 proxy 的 500。
-> 2026-10-27 实测：`-m 240` 后拿到 502（gateway 超时），gateway 8642 直连 200（1.9s）
-> → 结论是 gateway 处理大 system prompt 慢，与 KB/检索链路无关。
 >
 > ⚠️ **2026-10-31 更新：proxy 上游 read timeout 已从 120s 提到 300s**
 > （proxy repo commit `a331618`，`HERMES_TIMEOUT` 环境变量可覆盖）。
@@ -1168,8 +1171,8 @@ curl http://localhost:8643/health   # 确认 docs 数量是新的
 python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/check_proxy_health.py
 ```
 
-会输出两个 KB 的 docs 数、loaded 状态、对比预期基线（inexbot-open floor = **944**
-〔磁盘 945，重载窗口内内存落后属正常〕；
+会输出两个 KB 的 docs 数、loaded 状态、对比预期基线（inexbot-open floor = **945**
+〔磁盘 945；重载窗口内内存落后于磁盘属正常〕；
 inexbot = **562**；2026-11-27 起改为 **floor + target** 双阈值判据 ——
 「内存落后于磁盘」是**正常重载窗口**，不再报 DIFF）。不一致时 exit code = 1，
 方便 cron 检测失败。同理 `curl .../health` 单独跑、纯 stdout、不带 pipe，也没事。
@@ -1723,6 +1726,27 @@ env / staleness / reload_timer）**在它跑的同时并行做完**，最后再 
 > ⚠️ **收尾时若探针确实没跑完**（被上限截断），**报告里必须写明「N/12 已完成、
 > 剩余未取得」**，并写清是哪个查询没跑完 —— 不要含糊成「全过」，也不要含糊成「失败」。
 > 下一轮 cron 可在 `/tmp/e2e-<日期>.log` 里看到进度。
+
+### 🔴🔴 快照里凡是来自「后台长任务」的数字 —— 一律先写「待回填」（2026-12-19 实测）
+
+**这是 §陷阱 44 的姊妹缺陷**：同样是「**先写报告、后做事实**」的顺序错误。
+
+**现场（2026-12-19）**：探针还在后台跑（**只完成 6/12**）时写快照，
+初稿**按上一轮的数据预填**了 12 次请求的耗时表 —— 含「239.6s 长尾」等
+**根本还没跑出来的数字** ⇒ 快照里出现**从未发生过的观测值**。
+⇒ 自检时发现 ⇒ 改成「⏳ 待回填」⇒ 等探针真正结束（12/12 全 200）后再回填。
+
+⭐ **判据（可直接照抄）**：
+> **快照 / 报告正文里凡是来自「后台长任务」的数字（探针耗时、状态码、次数、
+> 字节数），一律先写「⏳ 待回填」；等任务真正结束再回填。**
+> **绝不允许**用「上一轮的数据」或「看起来合理的值」预填。
+
+**自检（写完快照立刻做）**：把快照里的每个数字与后台任务的**实时输出**对一遍
+（`grep -c "HTTP 200" /tmp/e2e-open-<日期>.log` vs 快照里写的次数）
+⇒ **对不上 = 快照里有编造的数字**，当场改「待回填」。
+⚠️ **判据是「能不能在日志里找到出处」，不是「数字看起来合不合理」。**
+📌 完整方法论 + 哪些数字受这条约束 + 收尾正确顺序见
+**`references/snapshot-numeric-discipline.md`**。
 >
 > ⭐ **「长尾」≠ 故障**（2026-12-08 实测）：12 次里有 1 次 **239.8s**，
 > 而同一条查询的另外 3 次只有 100–103s ⇒ **差 2.3 倍**，
@@ -1987,22 +2011,12 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > 📌 **通用方法论（守卫脚本的可参数化 + 回归测试三方向 + 可复用模板）见
 > `references/guard-script-verification.md`** —— 适用于本 skill 的**所有**守卫脚本。
 >
-> ⚠️ **与「姊妹 agent 孤儿产物」事故（12-04）的区别**：
-> 12-04 是**姊妹把中间产物写进我目录**（外部污染）；
-> 12-05 是**我自己上一轮的 patch 写出重复块**（自身写入缺陷）。
-> ⇒ **两者都靠「比对」发现**，但比对对象不同：前者比「姊妹工作树 vs 姊妹 HEAD」，
-> 后者比「我工作树 vs 我 HEAD」。
+> ⚠️ **与「姊妹 agent 孤儿产物」事故（12-04）的区别**：12-04 是**外部污染**
+> （姊妹写进我目录）⇒ 比「姊妹工作树 vs 姊妹 HEAD」；
+> 12-05 是**自身写入缺陷**（我自己的 patch 写出重复块）⇒ 比「我工作树 vs 我 HEAD」。
 
-> **⇒ 轮次第 0 步（读完上一轮待办之后）必须先跑的三条**：
->
-> ```bash
-> cd ~/.hermes/skills/productivity/inexbot-open-knowledge-base
-> git status -sb          # ① 工作树脏不脏？脏 ⇒ 上一轮有东西没入库
-> git log --oneline -3    # ② 上一轮的 commit 在不在历史里？
-> git ls-files --others --exclude-standard   # ③ 有没有「报告点名但从没 add」的新增物
-> ```
->
-> ⚠️ **这三条必须「无条件执行」** —— 上轮 `Last run` 是 `ok` 还是 `error:`
+> **⇒ 轮次第 0 步的三条 git 核验命令**（见上文 §一「⇒ 轮次第 0 步（读完上一轮待办之后）
+> 必须先跑的三条」）—— ⚠️ **必须「无条件执行」**：上轮 `Last run` 是 `ok` 还是 `error:`
 > **都一样要跑** ⇒ **只有 `git status` 能定性**。
 > 📌 **完整的恢复判据表 / 处置手册见 `references/cron-round-recovery-playbook.md`。**
 >
@@ -2025,8 +2039,8 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > ⭐⭐⭐⭐ **合成样本失败时，先怀疑「测试工具链」本身，再怀疑被测逻辑** ——
 > 2026-12-13 实测：回归测试首跑 `REGRESSION_FAIL 1/4`，而**被测守卫是对的**，
 > 真凶在 harness 里两个坑：① `GIT = ["git", "-c", ...]` 传给 `git -C` ⇒
-> git 把第二个 `git` 当**子命令**（`git: 'git' is not a git command.`）⇒
-> 合成仓库**零 commit** ⇒ 全挂；② 复制进合成仓库的被测脚本**没 `git add`** ⇒
+> git 把第二个 `git` 当**子命令** ⇒ 合成仓库**零 commit** ⇒ 全挂；
+> ② 复制进合成仓库的被测脚本**没 `git add`** ⇒
 > 成未跟踪文件 ⇒ `git status` 永远报脏 ⇒ 「必须 exit 0」的用例全挂。
 > ⚠️ **造完合成状态后，先单独验一条「commit 真的成功了」**（`git rev-parse HEAD` 非空），
 > 否则「测试失败」会被误读成「被测逻辑有 bug」—— 本轮差点去改一个**没 bug** 的守卫。
@@ -2210,14 +2224,9 @@ sha1sum ~/.hermes/skills/productivity/{inexbot,inexbot-open}-knowledge-base/refe
 > 📌 **分类核验法 + 落地模板见 `references/shared-pitfalls-applicability.md`**
 > （A 脚本级 / B 数据结构级 / C 路由级 / D 共享基础设施级〔默认适用，不需核实〕）。
 >
-> ⭐ **2026-11-24 新发现：共享文件是「双向流动」的** —— 谁先 `commit` + `push`，
-> 另一方的 cron 就会读到并回写。11-24 本轮**开跑时**姊妹那份已与本库**完全一致**
-> （两库 sha1 归一 `9799e49f39bb4c895d06f5ac818c365f939c9fc9`、均 2494 行 / 46 sections），
-> 且姊妹吸收的正是本库 **11-23 轮末**才写进去的内容。
-> ⇒ **推论：「姊妹那份看起来更新/更全」不等于「该 cp 覆盖」** ——
-> 本轮开跑时两边是**同一天的新内容**，差别只在**谁先落盘**。
-> ⇒ **唯一判据仍是「独有行集合」**（本轮实测：姊妹独有行 **0** / 本 skill 独有行 **39**
-> ⇒ **我们是超集，保留我们的**，一字未改）。
+> ⭐ **共享文件是「双向流动」的** —— 谁先 `commit` + `push`，另一方的 cron 就会读到并回写。
+> ⇒ **推论：「姊妹那份看起来更新/更全」不等于「该 cp 覆盖」**（两边可能是同一天的新内容，
+> 差别只在**谁先落盘**）⇒ **唯一判据仍是「独有行集合」**。
 > 完整判读表见 `references/cron-completion-discipline.md`「姊妹 KB 会主动吸收我们的超集」。
 >
 > ⚠️ 姊妹 KB 那份**还会继续长**（姊妹自己在迭代它）——本 skill 不要去改它，
@@ -2334,20 +2343,13 @@ cd <repo> && timeout 120 git push git@github.com:owner/repo.git main:main
 > ⚠️ **不要用裸 `&` / `nohup` / `disown` 包 push**（policy 拦）。
 > ⚠️ **也不要把 push 与 `&&` 串成一条长命令** —— 工具的 60s clamp 会掐断它，
 > 而 SSH 通道通常 **5s 内**就能完成 ⇒ **push 用 SSH 一次性语法，短超时即可**。
-> ⭐ **2026-12-07 新变体**：**push 与 fetch 同时坏**（push 输出全空 + fetch 报
-> `expected flush after ref listing`）⇒ 探针 443/22 **均 3/3 OK** 却仍失败
-> ⇒ **先强制 `http.version=HTTP/1.1` 重试一次**（本轮 2 条命令即恢复，**不必**切 SSH）；
-> ⚠️ **复核用的 fetch 也必须带 `-c http.version=HTTP/1.1`**，否则复核动作自己会撞同一个错。
-> ⭐ **2026-12-13 新变体**：HTTPS push 报 **`Empty reply from server`**（exit 128，
-> **不是**静默超时）⇒ 探针仍 3/3 OK（**假绿**）⇒ **复探后直接切 SSH**（`0a6dfce..1d09c75` 一次成功）
-> ⇒ ⚠️ SSH push 不更新 `refs/remotes/origin/main` ⇒ `git status -sb` 显示**假象 ahead N**
-> ⇒ 要么 `git update-ref` 修正，要么**守卫改成遍历多个 tracking ref**（本 skill 已改）。
-> ⭐ **2026-12-17 新变体（§七）**：push **撞上 Hermes 的 60 秒前台工具上限** ⇒
-> `exit 124` + **输出连 `To github.com:` 都没有** ⇒ **这不是传输层失败，是工具把命令掐死了**
-> ⇒ **`timeout 120` 那层包装根本没机会生效** ⇒ push 处于**不确定态**
-> ⇒ **处置：优先用 SSH 通道**（通常 5 秒内完成，天然落在上限内），
-> 否则**后台跑** push（`terminal(background=true)` + 日志带 KB 名后缀）
-> ⇒ ⚠️ **`exit 124` 绝不能读成「push 成功了」** ⇒ 唯一判据仍是 `merge-base --is-ancestor`。
+> ⭐ **三个已见过的变体（12-07 / 12-13 / 12-17）** —— 共同点：**socket 探针可「假绿」**，
+> 且**错误形态不同**（push 输出全空 / `Empty reply from server` / `exit 124` 被工具掐死）
+> ⇒ **处置一律：先强制 `http.version=HTTP/1.1` 重试一次 → 仍失败即切 SSH**
+> ⇒ ⚠️ 复核用的 fetch 也必须带 `-c http.version=HTTP/1.1`；
+> ⚠️ SSH push 不更新 `refs/remotes/origin/main` ⇒ `git status -sb` 显示**假象 ahead N**
+> ⇒ 要么 `git update-ref` 修正，要么**守卫改成遍历多个 tracking ref**（本 skill 已改）；
+> ⇒ ⚠️ **`exit 0` / `exit 124` 绝不能读成「push 成功了」** ⇒ 唯一判据仍是 `merge-base --is-ancestor`。
 > socket 探针别用 `python3 -c`（§陷阱 56）⇒ 写成 `.py` 再跑。
 > 完整判读表见 **`references/git-push-transport-recovery.md`**。
 
