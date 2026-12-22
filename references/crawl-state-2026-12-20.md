@@ -155,8 +155,17 @@ SKILL.md 的「健康检查」小节写着 **inexbot-open floor = 944**，
 
 ## 九、提交与推送
 
-- `git add -A` 覆盖 12-19 遗留的 4 处 + 本轮快照/SKILL.md/索引快照
-- commit / push：见 SKILL.md「最新一轮」指针与 `git log`
+- commit **`0094525`**（8 files, 529 insertions, 77 deletions）：
+  `docs: add 12-20 crawl snapshot; trap44 round 26; slim skill md by 1116 chars`
+  （**纯 ASCII commit message**，避免 §陷阱 5 `confusable_text` 拦截）
+- ⚠️ **HTTPS push 遇 `GnuTLS recv error (-110)`**（§陷阱 35）⇒ 按既定判据
+  **不重试长超时**，直接切 **SSH 通道** ⇒ **一次成功**（`a0d9bb5..0094525`）
+- ⇒ `git merge-base --is-ancestor 0094525 refs/remotes/sshcheck/main` = **IN remote: YES**
+- ⚠️ 本地 `git log` 显示 `a0d9bb5`（姊妹 KB 的并发 commit）夹在 `ceff91d` 与本轮之间
+  ⇒ **良性竞态**（§陷阱 4：两边改的是同一处、内容一致）
+- **收尾四项核验全过**：7 个新增/修改物逐个 `git cat-file -e 0094525:<file>` = **OK**
+  / `git status --short` **空** / `git ls-files --others --exclude-standard` **空**
+  / 本地 HEAD == 远端 HEAD == `0094525`
 
 ---
 

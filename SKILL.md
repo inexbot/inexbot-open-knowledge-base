@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.52.0
-last_verified: 2026-12-19
+version: 1.54.0
+last_verified: 2026-12-22
 author: Hermes Agent
 license: MIT
 metadata:
@@ -684,20 +684,15 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 
 ### open.inexbot.com 是 i18n 站点 — 必须遍历 locales
 
-站点的 `__VP_SITE_DATA__` 中 `themeConfig.sidebar` 在 **`locales.root`、`locales.en`、`locales.kr`** 等多个 locale 下（每个 locale 一份副本），而非顶层；只看顶层会得 0 条链接、索引 0 篇。crawler.py 已修复：合并所有 locale 的 sidebar 后去重，预期 **945** 条（zh 589 / en 178 / kr 178）。
-
-如果以后又出现「爬取 0 页」或想要逐步排查，参考 `references/vitepress-i18n-sidebar-diagnosis.md` —— 里面有完整的诊断命令和正确的 sidebar 提取代码片段。
+站点的 `__VP_SITE_DATA__` 中 `themeConfig.sidebar` 在 **`locales.root`、`locales.en`、`locales.kr`** 等多个 locale 下（每个 locale 一份副本），而非顶层；只看顶层会得 0 条链接、索引 0 篇。crawler.py 已修复：合并所有 locale 的 sidebar 后去重，预期 **945** 条（zh 589 / en 178 / kr 178）。📌 完整诊断命令 + 正确的 sidebar 提取代码片段见 `references/vitepress-i18n-sidebar-diagnosis.md`。
 
 ### 预警：站点升级到 VitePress v2 alpha 时本 fix 可能失效
 
 姊妹 KB（`doc.inexbot.com`，v2.0.0-alpha.18）正是这个场景：sidebar 从 `__VP_SITE_DATA__` 消失、拆到外部 JS chunk ⇒ **对策**：换用 `/sitemap.xml` 作为 link 源。
 
-open 站将来若也升级（首页 `<meta name="generator" content="VitePress v2...">` 或首页 HTML < 2KB）⇒ 先跑 `references/vitepress-i18n-sidebar-diagnosis.md`（若各 locale 的 `themeConfig.sidebar` 全为 `[]` 即已拆走），再切姊妹库的 `references/vitepress-v2-alpha-migration.md` 模板（sitemap.xml 替代 + `<h1>` 提取 + slugify 字节截断）；**改 sitemap 前先确认它能用**（`curl -sI https://open.inexbot.com/sitemap.xml` 应 200 + 非空）。
-
-历史快照与基线值（534 → 552 → 636 → 715 → 721 → 795 → 797 → 799 → 817 → 832 → 944 → 945）
-见 `references/crawl-state-index.md`（含每轮要点摘要与全部快照文件清单）。
-
-姊妹 KB 完整诊断与 patch 模板见 `~/.hermes/skills/productivity/inexbot-knowledge-base/references/vitepress-v2-alpha-migration.md`。
+open 站将来若也升级（首页 `<meta name="generator" content="VitePress v2...">` 或首页 HTML < 2KB）⇒ **三步**：① 跑 `references/vitepress-i18n-sidebar-diagnosis.md`（各 locale 的 `themeConfig.sidebar` 全为 `[]` 即已拆走）→ ② **先确认 sitemap 能用**（`curl -sI https://open.inexbot.com/sitemap.xml` 应 200 + 非空）→ ③ 套用姊妹库的 `references/vitepress-v2-alpha-migration.md` 模板（sitemap.xml 替代 + `<h1>` 提取 + slugify 字节截断）。
+📌 **模板在姊妹库**：`~/.hermes/skills/productivity/inexbot-knowledge-base/references/vitepress-v2-alpha-migration.md`。
+📌 **历史快照与基线值**（534 → 552 → 636 → 715 → 721 → 795 → 797 → 799 → 817 → 832 → 944 → 945）见 `references/crawl-state-index.md`（含每轮要点摘要与全部快照文件清单）。
 
 **本 KB 独有的三修 + systemd env 缺陷的完整分析**（U+200B 零宽字符 764 条、
 空标题 39 条、标题兜底链、字面零宽字符被吞的坑、离线重建的内容完整性核对方法、
@@ -793,17 +788,18 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-20.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 8 轮**与 12-13 … 12-19 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-22.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 10 轮**与 12-13 … 12-21 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、e2e **12/12 全 200**（49.1–176.5s）、引用链接 **60/60**；全程**零 proxy restart**；
-🔴 §陷阱 44 第 26 次复现：上轮 `Last run` = **`ok`（没被打断）** 仍留 **4 处未入库**
-⇒ 逐条读 diff 确认有效（两个新脚本**实跑过**）⇒ **不重写** ⇒ `git add -A` 补做入库；
-⭐ 本轮**增量瘦身**（余量 156 < 1,000 安全线 ⇒ 先压后写）⇒ 98,728 字符（压 5 处，−1,116），
-⭐ **顺带修掉一处过期数值**（SKILL.md 写 floor=944，实际脚本 12-12 起已是 945），
+标准序列全绿、引用链接 **60/60**；全程**零 proxy restart**；
+🔴 §陷阱 44 第 28 次复现：上轮 `Last run` = **`error: HTTP 429`** 仍留 **14 处未入库**
+⇒ 逐条读 diff 确认有效 ⇒ **不重写** ⇒ `git add -A` 补做入库；
+⭐ **12-21 的「⏳ 待回填」据真实日志回填** —— 探针其实跑完 **12/12**
+（报告 11:20 被截断时只看到 9/12；日志 11:23 写完）⇒ **不是预填**；
+⭐ **快照覆盖率守卫抓到真缺口** —— `…2026-12-21-skill-updates.md` 无索引行 ⇒ 已补；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
-> 📌 **各轮要点（12-07 … 12-10）已全部移入 `references/crawl-state-index.md`
+> 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
 > 与各轮快照文件** —— SKILL.md 只保留**可执行的判据**，不再堆逐轮会话细节。
 
 > 🔴 **⛔ 收尾纪律（§陷阱 44）**：**「写报告」不是最后一步，「commit + push」才是。**
@@ -848,20 +844,33 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 > **同一个文件里可能并存两个矛盾的数值**（判据行与数值行会「分叉」）
 > ⇒ **前面所有守卫（frontmatter / 表格 / 重复块 / 标题 / 引用）全都查不出来**
 > ⇒ 详见 §九之五。
+> ⭐⭐ **还有第二种形态：SKILL.md 的数值与「脚本里的常量」不一致**（12-20 实测 ——
+> SKILL.md 写 `floor = 944`，而 `check_proxy_health.py` **12-12 起已是 945**）
+> ⇒ **压点时要 grep 对应脚本的常量来核对**，不能只查文件内自洽
+> ⇒ ⚠️ **方向**：脚本新 / 文档旧 ⇒ 改文档；文档新 / 脚本旧 ⇒ **那是真 bug**（判据与实现脱节）⇒ 改脚本。
+> ⭐⭐ **第三种形态（12-21 实测）：「某一轮的快照数值」本身会过期** ——
+> 例：共享文件同步那节的 11-08 对比表写着 919/926 行、22 section，
+> 而**现实际是 3714 行 / 64 陷阱** ⇒ **删数值、留判据**（「以本轮实时探针输出为准」）。
+> ⇒ 详见 §九之六 / `references/skill-md-char-budget-governance.md`。
+> ⚠️⭐ **压缩型改写的「零丢失」断言要区分「有意删除」与「意外丢失」**（12-21 实测）——
+> 规则 3 直接套用会**必然 abort** ⇒ 改成 **`unaccounted = lost − intentional_removed`**，
+> **未解释的丢失才 abort**（**不是放松判据**）⇒ 详见
+> `references/sister-write-port-and-compression-assertions.md` §三。
 >
-> ⭐⭐ **本轮瘦身流程（可直接照抄的顺序）**
-> ① ⭐ **「增长演进链」**（历轮 docs 数变化写成的散文）—— **最优压点**：
->    收益大、零信息损失（历史全在 `references/crawl-state-index.md`），且**每轮都在变长**
->    ⇒ 需要**持续**瘦身，不是一次性。
+> ⭐⭐ **压点优先级（可直接照抄的顺序）**
+> ① ⭐ **「增长演进链」**（历轮 docs 数变化写成的散文）—— **最优压点**：收益大、零信息损失
+>    （历史全在 `references/crawl-state-index.md`），且**每轮都在变长** ⇒ 需**持续**瘦身。
 >    压完必须保留三样：**当前值 + 最近一次变化的「由来与证据」+ 完整历史指针**；
->    ⚠️ **压完要回头核对所有「当前值」是否仍准确**
->    （12-07 把姊妹 KB 的 562 漏成了过期值；**12-08 又查出 3 处过期数值**
->    —— floor 832→944、写死的内存/磁盘数字、「832/832」示例 ⇒ 均已修正）。
+>    ⚠️ **压完要回头核对所有「当前值」是否仍准确**（12-07 把姊妹 KB 的 562 漏成了过期值；
+>    **12-08 又查出 3 处过期数值** ⇒ 均已修正）。
 > ② **「最新一轮快照」块** —— 高收益低风险（本来就该只留指针）。
-> ③ **单行超长索引行**（>1,500 字符）—— 高收益但**中风险**（压前要先确认被索引的原文还在原处）。
-> ④ ⭐⭐ **「详情已在 `references/` 里、SKILL.md 只是复述」**（12-10 新增）——
->    **零信息损失**；**压前必须断言详情文件仍含关键锚点**（方法见
->    `references/skill-md-char-budget-governance.md` §三之二）。
+> ③ **单行超长索引行**（>1,500 字符）—— 高收益但**中风险**（压前先确认被索引的原文还在原处）。
+> ④ ⭐⭐ **「详情已在 `references/` 里、SKILL.md 只是复述」** —— **零信息损失**；
+>    **压前必须断言详情文件仍含关键锚点**。
+> ⭐⭐ **压点要「换类别」而不是「加次数」**（§十一 实测：同一类压点边际收益骤降）——
+>    **压法 A「同一内容出现两次」**（保留一处全量 + 其余压成指针）
+>    / **压法 B「N 段带日期的变体叙述共用同一处置」**（合并成「共同点 + 统一处置」，
+>    但**保留每种变体的识别特征**）⇒ 详见 §九之六。
 > ⇒ **压缩后必做三项核验**：被引用的 reference 都还在（注意**姊妹库路径的假缺失**）/
 >    没有制造重复 section（`check_heading_dups.py`）/ 代码围栏仍配平。
 > ⇒ **不必重跑全套守卫** —— 只有 `check_heading_dups.py` 读 SKILL.md，其余只读 index.json。
@@ -1012,16 +1021,11 @@ curl -s -m 60 -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8643/v1/
 > 实测要 **21 秒**才返回，小 prompt 也要 ~4 秒。客户端 timeout 给小了会误判成失败。
 > 判据是「**没有 500**」，不是「拿到 200」。
 >
-> ⚠️ **2026-10-27 新坑：`-m` 太小会拿到 `http_code=000`（超时），别误判成检索崩了。**
-> gateway 侧慢会被 proxy 回成 **502**，而**客户端**若先超时则拿到 `000` + exit 28。
-> 拿到 **000** 时**不要**当成检索故障——它是客户端 timeout，不是 proxy 的 500。
->
-> ⚠️ **2026-10-31 更新：proxy 上游 read timeout 已从 120s 提到 300s**
-> （proxy repo commit `a331618`，`HERMES_TIMEOUT` 环境变量可覆盖）。
-> **客户端 `-m` 必须大于 proxy 的上游 timeout** —— **现值见下方 11-05 修正（`-m 1860`）**。
-> ⚠️ **这个缺陷曾导致真实用户故障**：查长手册类问题**随机 502**
-> （2/4 失败，精确卡在 120.1s），而 `/health` 绿灯、检索链路 PASS、引用链接 200 **全部照常**——
-> **只有真正打一次完整请求才暴露**。
+> ⚠️ **`http_code=000`（客户端超时，exit 28）≠ 检索故障** —— 它是**客户端**先超时，
+> 不是 proxy 的 500；proxy 侧慢会回 **502**。
+> ⇒ **客户端 `-m` 必须大于 proxy 上游 timeout**（**现值见下方 11-05 修正：`-m 1860`**）。
+> ⚠️ 该缺陷曾造成**真实用户故障**：长手册类问题**随机 502**，而 `/health` 绿灯、
+> 检索链路 PASS、引用链接 200 **全部照常** ⇒ **只有真打一次完整请求才暴露**
 > → **每轮 cron 必须跑端到端探针**（见下），单次 200 不作数（timeout 类故障是随机的）。
 >
 > ### ✅ 2026-11-05：③ 已对齐到 1800s —— 502 结构性根因**已修复并上线**
@@ -1872,14 +1876,8 @@ hermes cron list 2>&1 | grep -A 80 "Last run" | head -120
 | 上一轮带 `error:` **且** 独立核验发现**工作树干净、commit 已在历史里** | **不必补做** —— 只需在报告里说明「已独立核验，上轮实质工作已入库」 |
 | 上一轮带 `error:` **且** 核验不出来（拿不到 git 状态） | 保守处理：把上轮报告里声称的改动**逐条重做或验证** |
 
-> ⇒ **核验命令（与「报告写『遗留：无』前必须 `git status` 核过」同源）**：
->
-> ```bash
-> cd ~/.hermes/skills/productivity/inexbot-open-knowledge-base
-> git status -sb          # 工作树干净？
-> git log --oneline -3    # 上一轮的 commit 在不在历史里？
-> git ls-files --others --exclude-standard   # 有没有「报告点名但从没 add」的新增物
-> ```
+> ⇒ **核验命令**：跑 `scripts/check_round_recovery.py`（含 `git status -sb` /
+> `git log` / `git ls-files --others` + 远端状态）。
 >
 > 💡 **通则**：**「上一轮被中断」只作废它的**结论**，**不作废磁盘上的事实**。
 > **先核验事实，再决定要不要补做** —— 否则要么重复劳动，要么漏掉真缺口。
@@ -1940,21 +1938,13 @@ proxy 的 `_md_slug_candidates(path)` 返回**不带 `.md` 后缀**的 slug
 **这是 §陷阱 14 的「加强版」**：11-21 那轮的 `Last run` 是 **`ok`（无 `error:`）**，
 按 §陷阱 14 的规则其报告结论**本应可信** —— **但它写的「遗留：无」与磁盘事实矛盾**。
 
-**本轮独立核验发现 11-21 实际有 5 处未入库**（含 2 个报告点名的 `??` 新增物）：
-
-```
- M SKILL.md
- M references/crawl-state-2026-11-21.md
- M references/shared-proxy-service-pitfalls.md
-?? references/upstream-url-form-drift.md        ← 报告点名的新增物
-?? scripts/check_citation_links.py              ← 报告点名的新增物
-```
-
+**本轮独立核验发现 11-21 实际有 5 处未入库**（含 2 个报告点名的 `??` 新增物）——
 **11-21 快照 §七 明明写着**「本轮收尾时把这条一次性探针固化成常驻脚本」，
 并列出了那两个文件 —— **但它们从未 `git add`** ⇒ **未入库 ⇒ 下次 `git pull` 会静默丢掉**。
 
 ⇒ **根因不是「忘了 commit」，而是「把『收尾时再固化的东西』写进了报告，
 却把固化动作排在了 commit 之后」。**
+（逐轮明细见 `references/trap44-round-by-round.md` §二「11-21」。）
 
 **✅ 新判据（写入本 SKILL.md，轮次收尾必查）**：
 
@@ -1962,14 +1952,12 @@ proxy 的 `_md_slug_candidates(path)` 返回**不带 `.md` 后缀**的 slug
 > 就必须在本轮结束前核验 X/Y/Z 已在 `git log` 里。**
 > **不是**核验「本轮主体工作已入库」，而是**逐个核验报告点名的每一个新增物**。
 
-**具体做法**：
+**具体做法**（命令清单见上文 §一「报告写『遗留：无』之前必须 `git status` 核过」）：
 
 ```bash
 # 1) 写报告时把「新增物」列成一张表
 # 2) commit 之前用 git status --short 对着这张表逐行核（?? = 没入库）
-git status --short
-# 3) commit + push 之后，再核一次远端
-git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN remote"
+# 3) commit + push 之后，再核一次远端（merge-base --is-ancestor）
 ```
 
 ⇒ **「最后一步」的顺序**：**改 → commit → push → 核验远端 → 写报告**。
@@ -2054,10 +2042,8 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 > for f in <报告点名的每个新增物>; do
 >   git cat-file -e <commit>:$f 2>/dev/null && echo "OK  $f" || echo "FAIL $f"
 > done
-> git status --short                              # 必须为空
-> git ls-files --others --exclude-standard         # 必须为空（无未跟踪）
-> git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN remote"
 > ```
+> （工作树/未跟踪/远端三条核验见上文 §一「收尾纪律」⇒ **不要**在此处重复。）
 >
 > 💡 **这条比 §陷阱 14 强**：陷阱 14 的前提是「上一轮带 `error:`」，
 > **本条的前提是「上一轮根本没被打断」** —— 后者更危险，因为**没有任何信号提示你要去查**。
@@ -2085,14 +2071,16 @@ git merge-base --is-ancestor <commit> refs/remotes/sshcheck/main && echo "IN rem
 **姊妹 KB 在同一个窗口内又扩写了**（新增陷阱 11、12 → 16,354 B）→
 **收尾时必须再同步一次**，否则会漏掉对方刚写的段落。
 
-**2026-11-02 实测（推翻「单向 cp 覆盖」规则）**：本 skill 那份 **441 行 / 21,204 B**，
-姊妹那份 **393 行 / 18,586 B** —— **本 skill 反而是超集**，
-因为姊妹 KB 尚未回写本 skill 先写出的**陷阱 14**（cron 报告写「遗留：无」但实际没提交）。
-**若照旧例 `cp` 姊妹 → 本 skill，陷阱 14 会被直接抹掉。**
+⭐ **「单向 cp 覆盖」规则已被实测推翻（11-02 / 11-06 / 11-08 / 12-01 四次现场）** ——
+**共同点**：两个 cron 同窗口迭代 ⇒ **谁都不保证永远领先** ⇒
+**必须先 diff，再决定「覆盖 / 反向补齐 / 合并」**。
+**各变体的识别特征**（便于按形态查表）：
+- **11-02**：本库行数**多于**姊妹 ⇒ 实为**超集**（姊妹尚未回写我们先写出的陷阱 14）⇒ 该反向补齐；
+- **11-06**：**双方各有独有 section** ⇒ 跑合并脚本，**不要手工合并**；
+- **11-08**：本库行数更多**却更差**（多出的 7 行是过时残留）⇒ 直接 `cp` 覆盖；
+- **12-01**：section 标题集合相同 + diff 只有**视角措辞** ⇒ 保留本库，**不 cp**。
 
-> 📌 **修订后的规则：先 diff，再决定覆盖 / 合并 / 反向补齐。**
-> 「姊妹 = 权威 → 直接 cp」**只在姊妹确实更新时才成立**；
-> 两个 cron 同窗口迭代时会互相追平，**谁都不保证永远领先**。
+⇒ **判据落地（不要凭行数猜）**：见下方「判定顺序」四步 + `diff_shared_pitfalls.py`。
 
 **对策**：
 
@@ -2131,16 +2119,12 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/diff_s
 > 12-01 实测**陷阱 52 适用**、**陷阱 53 适用且当场命中**（SKILL.md 97,709 字符，红线）。
 
 `diff_shared_pitfalls.py` 的 DECISION GUIDE 会把「我们行数更多」判成「反向补齐」，
-但它**不区分「独有 section」与「过时的重复行」**。11-08 现场是**反过来的**：
-
-| | 行数 | 字节 | sha1 | 姊妹独有行 | 本 skill 独有行 | section 标题 |
-|---|---|---|---|---|---|---|
-| 姊妹 | 919 | 46,125 | `9123cfa68c20` | — | — | 22 个 |
-| 本 skill | **926** | **46,718** | `675dc4fe8e6a` | **0** | **7** | 22 个（**完全一致**） |
-
-⇒ 本 skill 行数**更多**却**更差**：那 7 行是**过时残留**（陷阱 21 里被姊妹 11-07 明确否定的
+但它**不区分「独有 section」与「过时的重复行」** ⇒ 11-08 现场是**反过来的**：
+本库行数更多**却更差**（多出的 7 行是**过时残留** —— 陷阱 21 里被姊妹 11-07 明确否定的
 旧判据「age 落在 4~5 小时」、旧版 exit 1 判据注释、附录里 **558/559 两套基线并存**），
-**不属于任何独有 section**（22 个标题全同）→ 直接 `cp` 覆盖，**不需要跑合并脚本**。
+**不属于任何独有 section**（标题全同）→ 直接 `cp` 覆盖，**不需要跑合并脚本**。
+⚠️ **不要照抄任何一轮的行数/字节/sha1 快照**（那是那一轮的瞬时值）⇒
+**以本轮 `diff_shared_pitfalls.py` 的实时输出为准**（§九之五「压点要顺手校验当前值」）。
 
 **判定顺序（按此走，不要凭行数猜）**：
 
@@ -2247,11 +2231,15 @@ sha1sum ~/.hermes/skills/productivity/{inexbot,inexbot-open}-knowledge-base/refe
 > **查不出「同名 section 出现两遍」**）⇒ 写盘后**必须**跑结构自检；
 > 报 `DUPLICATE_HEADING` 且本库无独有 section ⇒ **直接 `cp` 姊妹**，不要调合并参数。
 > 完整判据与命令见 **`references/shared-file-sync-integrity.md`**
-> （⭐ 含 **§二之二：姊妹的改动是「合法收敛版」而非孤儿** ⇒ 处置是**照常采纳**；
+> 📌 **完整分析 + 可复用模板见 `references/shared-file-sync-integrity.md`**（⭐ 含 **§二之二：姊妹的改动是「合法收敛版」而非孤儿** ⇒ 处置是**照常采纳**；
 > **§二之三：姊妹带来本库没有的新脚本** ⇒ 移植三步 + 为什么要写进标准序列；
 > **§二之四（2026-12-17 新增）：移植的脚本**自身带硬编码路径** ⇒ 在新库里「姊妹」解析成
 > **自己** ⇒ 假红 ⇒ 移植要查的**第 ④ 步 + 双向验证**）。
-> 📌 本轮三条教训的**摘要 + 最小复现**见
+> 📌 **12-21 新增的三条教训**（「照常采纳」后还要查**引用完整性**（否则断链）/ 移植脚本
+> **只跑 abort 用例不够**（须有沙盒**真追加**成功用例）/ 压缩型改写的「零丢失」断言要区分
+> **「有意删除」与「意外丢失」**）⇒ 详见
+> **`references/sister-write-port-and-compression-assertions.md`**（§一/§二/§三）。
+> 📌 12-17 的三条教训**摘要 + 最小复现**见
 > **`references/portability-and-push-clamp-lessons-2026-12-17.md`**。
 >
 > ⚠️ 相关：姊妹 KB 的 agent 会直接改**本 skill 的 SKILL.md**（见姊妹那份 §陷阱 13）——
