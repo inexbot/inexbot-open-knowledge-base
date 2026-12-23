@@ -788,15 +788,12 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-22.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 10 轮**与 12-13 … 12-21 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-23.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 11 轮**与 12-13 … 12-23 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、引用链接 **60/60**；全程**零 proxy restart**；
-🔴 §陷阱 44 第 28 次复现：上轮 `Last run` = **`error: HTTP 429`** 仍留 **14 处未入库**
-⇒ 逐条读 diff 确认有效 ⇒ **不重写** ⇒ `git add -A` 补做入库；
-⭐ **12-21 的「⏳ 待回填」据真实日志回填** —— 探针其实跑完 **12/12**
-（报告 11:20 被截断时只看到 9/12；日志 11:23 写完）⇒ **不是预填**；
-⭐ **快照覆盖率守卫抓到真缺口** —— `…2026-12-21-skill-updates.md` 无索引行 ⇒ 已补；
+标准序列全绿、引用链接 **60/60**、e2e **12/12 全 200**；全程**零 proxy restart**；
+⭐ **上轮工作已完整入库**（`check_round_recovery.py` exit 0：HEAD == remote、0 脏文件）⇒ 无需补做；
+⭐ **修正一处过期数值** —— 旧块写「连续第 10 轮」却列「12-13 … 12-21」（实为 9 轮）⇒ 已改正；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
