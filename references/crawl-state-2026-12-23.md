@@ -130,6 +130,30 @@
 4. 本轮**未新增/未移植任何脚本** ⇒ §陷阱 44 的「新增物必须先入库」清单为空；
    收尾仍按「改 → commit → push → 核验远端 → 写报告」的顺序执行。
 
+5. ⭐⭐ **字符预算第 12 次治理（本轮触发）**：新增「`--file` 调用姿势」注记后
+   余量降到 **861**（< 1,000 安全线）⇒ 按 §三优先级压点。
+   选**压法 A「同一内容出现两次」**的变体：SKILL.md 里的 **flask stub 代码块**
+   （本 skill 自己写着「**别把 flask stub 当首选**」）与
+   `references/retrieval-chain-verification.md` 主题重合 ⇒
+   **把 stub 完整迁到 reference**（含 `ModuleNotFoundError` 原文、`_index_data` 坑、
+   `load_all_indexes()` 必须先调），SKILL.md 只留**判据 + 指针** ⇒
+   **98,993 → 98,393 字符（−600）/ 余量 1,607** ✅。
+   **零信息损失核验**：压缩前后逐条断言 7 个 SKILL.md 锚点 + 6 个 reference 锚点
+   **全部仍在**（`hsp._index_data` / `hsp.INDEXES` / `load_all_indexes()` /
+   `ModuleNotFoundError` / flask stub 五要素 / `§陷阱 16`）⇒ 围栏 116 配平、
+   标题重复 exit 0、重复块 exit 0、四问全过。
+6. ⭐⭐⭐ **本轮亲手制造了一次「第 5 类损坏」（§陷阱 61 / 重复块）—— 被守卫当场抓住**：
+   给快照补写上面那段时，patch 的 `old_string` 只截到第 3 条、
+   `new_string` 却把整节（1–4 条）**又写了一遍** ⇒ 工作树里出现**两段逐字相同的
+   「1. 零变更轮次 … 3. `--file` 调用姿势」**（重复 9 行）。
+   ⇒ **这是 §陷阱 61 的教科书案例：内容「只是多了」⇒ 前四问 / 标题计数 / 引用存在性
+   **全都查不出来** ⇒ 只有 `check_duplicate_blocks.py` 能报**
+   （实测 exit 1 → 手工删掉重复段 → 重跑 exit 0）。
+   ⚠️ **元教训**：**用 `patch` 往长文件里「补一段」时，`old_string` 必须是
+   完整锚点（含末尾唯一行），且 `new_string` 里只能放**新增内容** ——
+   把整节重复粘贴进去是「插入而非替换」的同款失误（§12-05 的重复 section 同源）。
+   ⇒ **每次 patch 后必跑 `check_duplicate_blocks.py`**，它已两次在本轮/历史中救场。
+
 ---
 
 ## 七、收尾（commit + push → 核验远端）

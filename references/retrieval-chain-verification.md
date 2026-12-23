@@ -80,6 +80,38 @@ hermes-skill-proxy.py ──search_all_kb()──▶ content_snippet 注入 syst
 - **必须 `/usr/bin/python3`**（proxy 依赖 flask，沙盒 `python3` 没装）
 - **必须走文件路径**（本地 security policy 禁 `python3 -c` 和 `rm`）
 
+## 模块内直调（没有 `/usr/bin/python3` 时的 fallback）
+
+**首选 `/usr/bin/python3`**（它装了 flask）—— 不要一上来就写 stub。
+只有 `/usr/bin/python3` 不可用时，才用下面的 flask stub 绕过
+（沙盒 `python3` 直接 import proxy 会抛 `ModuleNotFoundError: No module named 'flask'`）：
+
+```python
+# /tmp/check_retrieval.py
+import importlib.util, sys, types
+flask = types.ModuleType("flask")
+flask.Flask = type("Flask", (), {"__init__": lambda self,*a,**k: None,
+                                 "route": lambda self,*a,**k: (lambda f: f)})
+flask.request = types.SimpleNamespace(get_json=lambda *a,**k: {}, data=b"")
+flask.Response = object; flask.jsonify = lambda *a,**k: {}
+flask.stream_with_context = lambda f: f
+sys.modules["flask"] = flask
+spec = importlib.util.spec_from_file_location("hsp", "/home/ecs-user/hermes-skill-proxy/hermes-skill-proxy.py")
+hsp = importlib.util.module_from_spec(spec)
+try: spec.loader.exec_module(hsp)
+except SystemExit: pass
+hsp.load_all_indexes()
+res = hsp.search_all_kb("JSON 协议 上位机 通信 指令字")
+lens = [len(d["content_snippet"]) for v in res.values() for d in v]
+print(lens)   # 全是 800 = 静默降级；远大于 800 = 正文读到了
+```
+
+⚠️ **索引容器的名字是 `hsp._index_data`（下划线前缀），不是 `hsp.INDEXES`** ——
+后者**根本不存在**，写了会报 `AttributeError: module 'hsp' has no attribute 'INDEXES'`。
+结构是 `{kb_name: {url_path: doc_dict}}`，且**必须先调 `load_all_indexes()`** 否则是空的。
+拿不准就先 `print([a for a in dir(hsp) if 'index' in a.lower()])` 看真实名字，**别凭直觉猜**。
+2026-11-02 实测踩坑记录见 `references/shared-proxy-service-pitfalls.md` §陷阱 16。
+
 ## 2026-10-24 实测结果
 
 **`inexbot`（姊妹 KB）—— 已修复 ✅**

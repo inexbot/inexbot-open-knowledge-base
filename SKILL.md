@@ -735,6 +735,10 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 **抓不到**这类损坏；2026-11-13 实测抓到一整段孤儿块）见
 `references/shared-proxy-service-pitfalls.md` §陷阱 31。收尾时与
 `diff_shared_pitfalls.py` **一起跑**。
+⚠️ **调用姿势（2026-12-23 实测）**：本脚本**只接受 `--file <路径>`**，
+传位置参数会报 `unrecognized arguments` 并 **exit 2** ⇒ **exit 2 = 用法错误，
+不是内容故障**（别误判成「结构损坏」）：
+`/usr/bin/python3 $SK/scripts/check_shared_pitfalls_structure.py --file $SK/references/shared-proxy-service-pitfalls.md`
 ⭐ **§陷阱 44（2026-11-22 实测）**：「写报告」不是「工作的最后一步」——
 **「最后一步」是「commit + push」**。**前提是上一轮 `Last run` = `ok`（根本没被打断），
 报告照样不可信**：11-21 报告写「遗留：无」，实测有 5 处未入库（含它自己 §七 点名的
@@ -1115,35 +1119,15 @@ curl -s -m 60 -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8643/v1/
 > （只有 systemd 的启动/停止行是即时可见的，因为那部分走了 stderr 之外的路径）。
 > 想看检索细节就**在模块内直接调 `search_all_kb()`**（见下），别指望 journal。
 
-**模块内直接验证（推荐，最快最准）**：
-沙盒的 `python3` 没装 flask，直接 import proxy 模块会报 `ModuleNotFoundError: No module named 'flask'`。
-用 stub 绕过：
-
-```python
-# /tmp/check_retrieval.py
-import importlib.util, sys, types
-flask = types.ModuleType("flask")
-flask.Flask = type("Flask", (), {"__init__": lambda self,*a,**k: None,
-                                 "route": lambda self,*a,**k: (lambda f: f)})
-flask.request = types.SimpleNamespace(get_json=lambda *a,**k: {}, data=b"")
-flask.Response = object; flask.jsonify = lambda *a,**k: {}
-flask.stream_with_context = lambda f: f
-sys.modules["flask"] = flask
-spec = importlib.util.spec_from_file_location("hsp", "/home/ecs-user/hermes-skill-proxy/hermes-skill-proxy.py")
-hsp = importlib.util.module_from_spec(spec)
-try: spec.loader.exec_module(hsp)
-except SystemExit: pass
-hsp.load_all_indexes()
-res = hsp.search_all_kb("JSON 协议 上位机 通信 指令字")
-lens = [len(d["content_snippet"]) for v in res.values() for d in v]
-print(lens)   # 全是 800 = 静默降级；远大于 800 = 正文读到了
-```
-
-> ⚠️ **索引容器的名字是 `hsp._index_data`（下划线前缀），不是 `hsp.INDEXES`** ——
-> 后者**根本不存在**，写了会报 `AttributeError: module 'hsp' has no attribute 'INDEXES'`。
-> 结构是 `{kb_name: {url_path: doc_dict}}`，且**必须先调 `load_all_indexes()`** 否则是空的。
-> 拿不准就先 `print([a for a in dir(hsp) if 'index' in a.lower()])` 看真实名字，**别凭直觉猜**。
-> 2026-11-02 实测踩坑记录见 `references/shared-proxy-service-pitfalls.md` §陷阱 16。
+**模块内直接验证（推荐，最快最准）**：优先用 `/usr/bin/python3`
+（沙盒的 `python3` 没装 flask ⇒ import proxy 会报 `ModuleNotFoundError: No module named 'flask'`）。
+**没有 `/usr/bin/python3` 时**才用 flask stub 绕过 —— 完整 stub 代码见
+`references/retrieval-chain-verification.md`「模块内直调」一节。
+⚠️ **索引容器的名字是 `hsp._index_data`（下划线前缀），不是 `hsp.INDEXES`** ——
+后者**根本不存在**，写了会报 `AttributeError: module 'hsp' has no attribute 'INDEXES'`。
+结构是 `{kb_name: {url_path: doc_dict}}`，且**必须先调 `load_all_indexes()`** 否则是空的。
+拿不准就先 `print([a for a in dir(hsp) if 'index' in a.lower()])` 看真实名字，**别凭直觉猜**。
+2026-11-02 实测踩坑记录见 `references/shared-proxy-service-pitfalls.md` §陷阱 16。
 
 **判据**：`content_snippet` 长度应远大于 800（index.json 里的摘要上限）。
 全 800 = 正文没读到；**更糟的是不报错但只有 800 字**——LLM 拿到的是摘要不是全文，且无任何报错线索。
