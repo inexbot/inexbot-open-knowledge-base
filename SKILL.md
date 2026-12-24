@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.54.0
-last_verified: 2026-12-22
+version: 1.55.0
+last_verified: 2026-12-23
 author: Hermes Agent
 license: MIT
 metadata:
@@ -735,10 +735,12 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 **抓不到**这类损坏；2026-11-13 实测抓到一整段孤儿块）见
 `references/shared-proxy-service-pitfalls.md` §陷阱 31。收尾时与
 `diff_shared_pitfalls.py` **一起跑**。
-⚠️ **调用姿势（2026-12-23 实测）**：本脚本**只接受 `--file <路径>`**，
-传位置参数会报 `unrecognized arguments` 并 **exit 2** ⇒ **exit 2 = 用法错误，
-不是内容故障**（别误判成「结构损坏」）：
-`/usr/bin/python3 $SK/scripts/check_shared_pitfalls_structure.py --file $SK/references/shared-proxy-service-pitfalls.md`
+> ⚠️ **调用姿势（2026-12-23 实测）**：本脚本**只接受 `--file <路径>`**，
+> 传位置参数会报 `unrecognized arguments` 并 **exit 2** ⇒ **exit 2 = 用法错误，
+> 不是内容故障**（内容损坏是 **exit 1**，会打印 `[DUPLICATE_*]` 等具体标记）——
+> 别误判成「结构损坏」而去改文件：
+> `/usr/bin/python3 $SK/scripts/check_shared_pitfalls_structure.py --file $SK/references/shared-proxy-service-pitfalls.md`
+> ⚠️ **不带参数时默认检查两个 KB 各一份** ⇒ 只查本库时**必须显式给 `--file`**。
 ⭐ **§陷阱 44（2026-11-22 实测）**：「写报告」不是「工作的最后一步」——
 **「最后一步」是「commit + push」**。**前提是上一轮 `Last run` = `ok`（根本没被打断），
 报告照样不可信**：11-21 报告写「遗留：无」，实测有 5 处未入库（含它自己 §七 点名的
@@ -792,12 +794,14 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-23.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 11 轮**与 12-13 … 12-23 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-24.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 12 轮**与 12-13 … 12-24 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、引用链接 **60/60**、e2e **12/12 全 200**；全程**零 proxy restart**；
-⭐ **上轮工作已完整入库**（`check_round_recovery.py` exit 0：HEAD == remote、0 脏文件）⇒ 无需补做；
-⭐ **修正一处过期数值** —— 旧块写「连续第 10 轮」却列「12-13 … 12-21」（实为 9 轮）⇒ 已改正；
+标准序列全绿、引用链接 **60/60**、全程**零 proxy restart**；
+⭐ **修掉一个「恒红」守卫** —— `check_shared_file_sync.py` 原判据「sha12 不等 ⇒ FAIL」
+把**只差一行视角措辞**的共享文件判成漂移 ⇒ 改为**库名 token 归一化后**三态判定
+⇒ 配套 **5 方向回归**（`REGRESSION_OK 5/5`）⇒ 详见
+`references/guard-script-verification.md` 与 `references/crawl-state-2026-12-24.md`；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
@@ -843,16 +847,12 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 > §十 一轮压 5 次的实操坑）。
 > ⚠️ **压点不只是搬走会话细节 —— 必须顺手校验被压段落里的「当前值」**：
 > **同一个文件里可能并存两个矛盾的数值**（判据行与数值行会「分叉」）
-> ⇒ **前面所有守卫（frontmatter / 表格 / 重复块 / 标题 / 引用）全都查不出来**
-> ⇒ 详见 §九之五。
-> ⭐⭐ **还有第二种形态：SKILL.md 的数值与「脚本里的常量」不一致**（12-20 实测 ——
-> SKILL.md 写 `floor = 944`，而 `check_proxy_health.py` **12-12 起已是 945**）
-> ⇒ **压点时要 grep 对应脚本的常量来核对**，不能只查文件内自洽
-> ⇒ ⚠️ **方向**：脚本新 / 文档旧 ⇒ 改文档；文档新 / 脚本旧 ⇒ **那是真 bug**（判据与实现脱节）⇒ 改脚本。
-> ⭐⭐ **第三种形态（12-21 实测）：「某一轮的快照数值」本身会过期** ——
-> 例：共享文件同步那节的 11-08 对比表写着 919/926 行、22 section，
-> 而**现实际是 3714 行 / 64 陷阱** ⇒ **删数值、留判据**（「以本轮实时探针输出为准」）。
-> ⇒ 详见 §九之六 / `references/skill-md-char-budget-governance.md`。
+> ⇒ **前面所有守卫（frontmatter / 表格 / 重复块 / 标题 / 引用）全都查不出来**。
+> ⭐⭐ **共 4 种形态**：① 同文件内两值分叉 ② 文档数值 vs **脚本常量**不一致
+> （grep 脚本常量核对 ⇒ 脚本新/文档旧 ⇒ 改文档；文档新/脚本旧 ⇒ **真 bug** ⇒ 改脚本）
+> ③ 历史快照里的瞬时值 ④ **「计数」与它自己枚举的「范围」矛盾**
+> （每个数字单独看都是真的 ⇒ 必须**把范围数一遍**，不一致时**以范围为准**）。
+> ⇒ 逐条判据 + 实测案例见 `references/skill-md-char-budget-governance.md` §九之五 / §九之六。
 > ⚠️⭐ **压缩型改写的「零丢失」断言要区分「有意删除」与「意外丢失」**（12-21 实测）——
 > 规则 3 直接套用会**必然 abort** ⇒ 改成 **`unaccounted = lost − intentional_removed`**，
 > **未解释的丢失才 abort**（**不是放松判据**）⇒ 详见
@@ -1980,9 +1980,20 @@ proxy 的 `_md_slug_candidates(path)` 返回**不带 `.md` 后缀**的 slug
 > 📌 **通用方法论（守卫脚本的可参数化 + 回归测试三方向 + 可复用模板）见
 > `references/guard-script-verification.md`** —— 适用于本 skill 的**所有**守卫脚本。
 >
-> ⚠️ **与「姊妹 agent 孤儿产物」事故（12-04）的区别**：12-04 是**外部污染**
+> ⚠️ **与「姊妹 agent 孤儿产物」事故（12-04）的区别**（12-04 是**外部污染**
 > （姊妹写进我目录）⇒ 比「姊妹工作树 vs 姊妹 HEAD」；
-> 12-05 是**自身写入缺陷**（我自己的 patch 写出重复块）⇒ 比「我工作树 vs 我 HEAD」。
+> 12-05 是**自身写入缺陷**（我自己的 patch 写出重复块）⇒ 比「我工作树 vs 我 HEAD」）。
+>
+> ⭐⭐ **2026-12-23 实测：同一次 `patch` 调用内也能制造出重复块** ——
+> `old_string` **只截到节中间**、而 `new_string` **把整节重贴了一遍**
+> ⇒ 工作树里出现**两段逐字相同**的列表正文（**标题未重复 ⇒ 标题计数查不出来**）
+> ⇒ **只有 `check_duplicate_blocks.py` 报得出**（frontmatter / 四问 / 五问 /
+> 引用存在性 / mass-deletion **全部照常绿** —— 内容「只是多了」，没有一行是坏的）。
+> ⇒ **纪律**：**`old_string` 必须是含末尾唯一行的「完整锚点」**，
+> **`new_string` 里只放新增内容**；**每次 patch 后必跑重复块守卫**。
+> 完整现场 + 与 12-05 的对照表见
+> `references/cron-completion-discipline.md`「往长文件里补一段时，`patch` 的
+> `old_string` 截断 ⇒ 整节被复制粘贴两次」。
 
 > **⇒ 轮次第 0 步的三条 git 核验命令**（见上文 §一「⇒ 轮次第 0 步（读完上一轮待办之后）
 > 必须先跑的三条」）—— ⚠️ **必须「无条件执行」**：上轮 `Last run` 是 `ok` 还是 `error:`

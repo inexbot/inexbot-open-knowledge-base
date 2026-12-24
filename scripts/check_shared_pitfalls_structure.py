@@ -15,11 +15,20 @@
 用法：
     /usr/bin/python3 scripts/check_shared_pitfalls_structure.py
     /usr/bin/python3 scripts/check_shared_pitfalls_structure.py --file <path>
+    /usr/bin/python3 scripts/check_shared_pitfalls_structure.py --file <p1> --file <p2>
 
 退出码：
     0 = 结构完好
     1 = 发现重复块 / 孤儿块 / 标题截断 / 正文交错
     2 = 文件不存在
+
+⚠️ **路径只能走 `--file`，不能传位置参数**（2026-12-23 实测）：
+    `check_shared_pitfalls_structure.py <path>`
+⇒ argparse 报 `unrecognized arguments: <path>` 并 **exit 2**。
+⇒ ⚠️ **exit 2 = 用法错误 / 文件不存在，不是「内容损坏」** ——
+   「内容损坏」是 **exit 1**（会打印 `[DUPLICATE_*]` / `[EMPTY_SECTION]` 等具体标记）。
+⇒ 看到 exit 2 且没有 `[FAIL]` / `[DUPLICATE_*]` 输出 ⇒ **先检查调用姿势，别去改文件**。
+⇒ 不带参数时**默认检查两个 KB 各一份**（DEFAULT_FILES）⇒ 只查本库时显式给 `--file`。
 
 ⚠️ 必须用 /usr/bin/python3（cron 禁内联脚本，见 §陷阱 29）。
 

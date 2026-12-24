@@ -2,6 +2,9 @@
 
 > 📌 **姊妹 KB 同源**：本文件与姊妹 skill 的
 > `inexbot-knowledge-base/references/batch-rewrite-safety.md` **内容同步**（改一份要同步另一份）。
+> ⚠️ **别只信这句声明** —— 用 `scripts/check_shared_file_sync.py` 实测 sha12：
+> 12-23 发现姊妹副本**整段缺了规则 11b**（两边早已漂移，而声明一直写在头上没人核）。
+> ⇒ **改这份文件后必跑那个脚本**（收尾时），它会打印两份的 sha12 + 字符数差异。
 >
 > 本文件是 SKILL.md **§0.20 / §0.22** 的展开版 —— 那两节是速查，本文件是完整方法。
 
@@ -600,6 +603,123 @@ for old, new in EXPECTED.items():
 
 ⚠️ **别用「把阈值调大」来止住误伤** —— 那是把断言退化成「什么都不查」，
 等于回到 §陷阱 47「恒绿守卫」。**误伤的正确修法是「换更精确的判据」，不是「放松判据」。**
+
+### 规则 11b：**「精确配对」断言必须用多重集（Counter）语义，并且要「双向」比对**（2026-12-21 实测）
+
+规则 11 给的判据是「精确配对」，但**没说清楚用什么集合语义** ——
+本轮实测**连错 5 次**，每一次都在写盘前 abort、每一次 `git diff --stat` 都是空的
+⇒ **全部是断言自己的问题，文档全程无损**。
+
+| # | abort 原因 | 真相 |
+|---|---|---|
+| 1 | 「dup header is not followed by the complete version」 | 🔴 **假设了固定行偏移**（+2），实际完整版在 +3 ⇒ 应**测量而非假设**（规则 9） |
+| 2 | 「expected-to-be-removed lines still present (6)」 | 🔴 **手打了块首行**（漏了行尾 `**`）⇒ 锚点手打必错 ⇒ 改用**短片段子串匹配** |
+| 3 | 同上（4 条） | 🔴 **集合差集语义**会**掩盖删除** —— 文档里出现多次的行（`> ```python`）差集算不出来 ⇒ 须用 **Counter 多重集** |
+| 4 | 同上（6 条） | 🔴 **新块复用了旧块的前两行** ⇒ 它们**不是「被删除」** ⇒ 期望集合算错了 |
+| 5 | 「unexpected content loss (7 lines): x7 `>`」 | 🔴 期望集**没有按多重集重算** ⇒ 改为**双向精确配对** |
+
+✅ **最终判据（规则 11 的完整形态）**：
+
+```python
+from collections import Counter
+
+old_block_c = Counter(l for l in old_block if l.strip())
+new_block_c = Counter(l for l in NEW_BLOCK if l.strip())
+
+expected_removed = (old_block_c - new_block_c) + Counter(deletions) + Counter([snap_old])
+expected_added   = (new_block_c - old_block_c) + Counter([snap_new])
+
+actual_removed = Counter(before_lines) - Counter(after_lines)
+actual_added   = Counter(after_lines) - Counter(before_lines)
+
+if actual_removed != expected_removed: abort("removed mismatch")
+if actual_added   != expected_added:   abort("added mismatch")
+```
+
+⭐ **为什么必须是多重集**：
+- `Counter` 差集只返回**「多出来的份数」** ⇒ 文档里出现 N 次的行，删掉 1 次**算得出来**，
+  但用 `set` 差集时「同一行的其它副本还在」会被**整个抵消** ⇒ **假阳性**；
+- 而 `Counter` 的**期望集**也必须按多重集算 —— 否则期望 1 份、实际有 2 份时判定逻辑会错位。
+
+⭐ **为什么必须「双向」**：
+- 只查 removed ⇒ 「新行没写进去」抓不到（内容被删干净了，removed 对得上）；
+- 只查 added ⇒ 「旧行没删掉」抓不到；
+- **两侧都相等** ⇒ 多改 / 漏改 / 改错**三类**都抓得到。
+
+⚠️ **「期望集」与「实际集」的构造必须对称** —— 这是本轮最隐蔽的一个坑：
+**新块复用旧块的前两行**（标题行要保持稳定）⇒ 那两行**根本没被删除**，
+把它们列进「预期删除」就永远对不上。
+
+⭐⭐ **本轮最值钱的一条**（§0.30 / 陷阱 64 的真实复现）：
+> **abort 之后的第一件事不是「改文档」，而是「看 `git diff --stat`」。**
+> 本轮连救 5 次 —— 前 4 次我都在怀疑「文档是不是被我改坏了」，
+> 实际上 **`git diff --stat` 一直是空的**：文件根本没被碰过。
+> ⇒ **看到 abort 先量 diff，再决定修谁。**
+
+### 规则 11c：**块替换的期望集合要用「净增量（net delta）」，不要手工构造对称期望集**（2026-12-23 实测）
+
+规则 11b 给的判据是「Counter 多重集 + 双向比对」——**方向是对的**，
+但它的**期望集要手工构造**，而手工构造正是 12-21 **连错 5 次**的根因。
+本轮实测到**一种彻底消除该手工步骤的写法**。
+
+**核心洞察**：**「块内幸存行」在原始 removed / added 两侧同时出现**
+（新块复用了旧块的标题行等）⇒ 两侧差集**天然不对称** ⇒ 手工构造期望集时
+必然要判断「这一行到底算不算被删除」⇒ **判断错一次就假报警一次**。
+
+**✅ 正确做法：直接算「净增量」，期望集由同一份 delta 派生 ⇒ 天然对称。**
+
+```python
+from collections import Counter
+
+delta = Counter()
+
+def apply_delta(old_block, new_block):
+    """记录一次块替换的净增量（幸存行净增量为 0，自动抵消）。"""
+    for ln in old_block:
+        delta[ln] -= 1
+    for ln in new_block:
+        delta[ln] += 1
+
+# 每次替换（单行替换 = 长度 1 的块）都调用一次
+apply_delta([old_line], [new_line])
+apply_delta(lines[s:e], NEW_BLOCK)
+
+# 期望集从 delta 派生 —— 不再需要手工构造
+exp_pos = Counter({k: v for k, v in delta.items() if v > 0})
+exp_neg = Counter({k: -v for k, v in delta.items() if v < 0})
+
+# 实际集同样从 Counter 差集得到（差集本身已是「净」语义）
+before_c, after_c = Counter(before_lines), Counter(after_lines)
+if (after_c - before_c) != exp_pos:
+    abort("added-side delta mismatch")
+if (before_c - after_c) != exp_neg:
+    abort("removed-side delta mismatch")
+```
+
+⭐ **为什么这个写法对**：
+- **幸存行的净增量为 0** ⇒ 它**不出现在任何一侧** ⇒ **不需要判断「算不算被删除」**
+  ⇒ **手工构造期望集这一步整个消失** ⇒ 12-21 连错 5 次的那类假报警**从根上不可能发生**；
+- **期望集与实际集由同一套 delta 语义派生** ⇒ **天然对称**（规则 11b 结尾那句
+  「期望集与实际集的构造必须对称」的要求**自动满足**）；
+- **仍是双向比对** ⇒ 多改 / 漏改 / 改错三类依然都抓得到。
+
+⚠️ **本轮的两个 abort 都是这个坑**（连错第 6、7 次）：
+
+| 次 | abort 原因 | 真相 |
+|---|---|---|
+| 1 | `replacement target count=0` | 🔴 **循环解包 bug** —— `for _, old, new in ops` 把 `("block", (s, e), NEW)` 三元组也当成 `("replace", old, new)` 解包 ⇒ 拿 `(start, end)` 当 `old` 去找 ⇒ 必然找不到。⇒ **操作表里混用不同元数 ⇒ 必须按 kind 分派解包** |
+| 2 | `removed multiset mismatch` | 🔴 **期望集记账不对称** —— 用「原始 removed / added 集合」比较，而**块内幸存行**（`> ⚠️ **第 0.28 步` 等）被同时计入两侧 ⇒ 差集不对称 ⇒ 假报警 ⇒ **改用净增量**即通过 |
+
+⇒ 两次都在**写盘前** abort ⇒ **文件未被写坏**；
+每次 abort 后第一件事都是 `git diff --stat`（§0.30 判别口诀）⇒ **两次都为空**
+⇒ 确认「是断言错了，不是文档坏了」⇒ **修断言，不是放宽它**。
+
+⭐⭐ **通则（补上规则 11b 结尾那句的正解）**：
+> **规则 11b 说「期望集与实际集的构造必须对称」—— 但没说「怎么保证对称」。**
+> **手工构造就是那个不可靠的环节**（12-21 连错 5 次、12-23 再错 2 次的根因）。
+> ⇒ **正解：让期望集由「实际改动量」自动派生**（净增量），
+> **而不是手工列举「哪些行应该消失」。** 前者**不可能不对称**，后者**迟早不对称**。
+> ⇒ **判别口诀：「期望集是手写的，还是算出来的？」** 手写 ⇒ 迟早出错。
 
 ## ⭐ 最容易被误解的一点：**断言是「防自己」的**
 
