@@ -2,8 +2,7 @@
 
 > **轮次结论**：**945** 稳态，**连续第 12 轮**逐字节相同（3,129,508 bytes，
 > sha256_12 `d8cd1a9a9e86`）⇒ **上游零变更**。标准验证序列**全绿**，
-> 全程**零 proxy restart**。
-> e2e 探针结果：⏳ **待回填**（探针于轮次最开始起跑，本文件落盘时仍在跑）。
+> e2e **12/12 全 200**（72.4–195.9s，**0×502/500/000**），全程**零 proxy restart**。
 
 ---
 
@@ -121,7 +120,7 @@
 | 2c | `check_mass_deletion.py` + `check_skill_md_integrity.py` | **+0/-0 PASS** / 四问全过 ✅ |
 | 3 | `check_retrieval_chain.py` | 静默降级（==800）**0**；短正文 **4**（= 姊妹库 4 个一行伺服报警占位页）✅ |
 | 4 | `check_proxy_health.py` | `inexbot-open` 945（floor 945）/ `inexbot` 565（floor 562），均 `loaded=True` ✅ |
-| 5 | `check_e2e_request.py` | ⏳ **待回填** |
+| 5 | `check_e2e_request.py` | **12/12 全 200**（72.4–195.9s，0×502/500/000；最慢 195.9s **远低于**上游 1800s ⇒ **正常长尾**）✅ |
 | 6 | `check_citation_links.py` | **60/60 全 200**（cjk pool 587），0×404 / 0 网络错 ✅ |
 | 6e | `check_snapshot_index_coverage.py` | **78/78** 全覆盖 ✅ |
 | 7 | `check_heading_dups.py` | SKILL.md **new: 0**；`cron-completion-discipline.md` **new: 5**（合法新增）✅ |
@@ -146,6 +145,5 @@
 
 ## 六、遗留
 
-- ⏳ **e2e 探针结果待回填**（本文件落盘时 4/12 完成）。
-- 姊妹库 `references/batch-rewrite-safety.md` 与本库**仅差 1 行视角措辞**
-  ⇒ 按 §陷阱 49 **不 cp**，保持等价。
+- 无（姊妹库 `references/batch-rewrite-safety.md` 与本库**仅差 1 行视角措辞**
+  ⇒ 按 §陷阱 49 **不 cp**，保持等价）。
