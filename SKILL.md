@@ -53,8 +53,8 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/crawle
 > ⚠️ **站点规模较大时单次爬取需数分钟**。Hermes 终端工具的 foreground 调用有 ~300 秒超时上限
 > ——超过会自动 kill 进程。
 >
-> ⭐ **耗时与「网络抓取页数」成正比，不与「总页数」成正比**（944 页实测：
-> 187 页真实抓取 = 8m03s；全缓存命中 = ~3m20s）
+> ⭐ **耗时与「网络抓取页数」成正比，不与「总页数」成正比**
+> （187 页真实抓取 = 8m03s；全缓存命中 = ~3m20s）
 > ⇒ **只要本轮 > 100 页需真实抓取，就预期 > 5 分钟 ⇒ 必须后台**。
 > ⇒ 前台跑必然被截断（且**前台被 kill 后爬取不完整**，比跑慢更糟）。
 >
@@ -520,8 +520,7 @@ curl http://localhost:8643/health
 
 正常返回（inexbot-open 当前 **945** 篇；en/kr 长期稳态 178；姊妹 KB `inexbot` **565** 篇）：
 
-> 📌 **944→945 的由来**（真实上游增长）：上游重构 `05.JSON-协议` 目录（`04.dev-rt`→`05.dev-rt` + 新增 `04.dev-wk`），旧路径 404 ⇒ 改名确凿，旧 md/raw 成死缓存（不在 index ⇒ 无副作用）；12-11 再增 1 篇 zh-only（servoJ 关节流式控制）。
-> 完整演进链与每轮证据见 `references/crawl-state-index.md`。
+> 📌 **944→945 的由来**（上游重构 `05.JSON-协议` 目录 + 12-11 增 1 篇 zh-only）见 `references/crawl-state-index.md`。
 
 > ⚠️ **注意内存/磁盘的时差**：proxy 每 5h 自动重载索引 ⇒ 爬完的那一刻
 > `/health` 仍可能显示**旧值**（若本轮内容变了而重载窗口未到）。
@@ -687,11 +686,10 @@ md_root = idx_root / "md"   # md 文件名同样是把 URL path 的 / 替换成 
 
 open 站将来若也升级（首页 `<meta name="generator" content="VitePress v2...">` 或首页 HTML < 2KB）⇒ **三步**：① 跑 `references/vitepress-i18n-sidebar-diagnosis.md`（各 locale 的 `themeConfig.sidebar` 全为 `[]` 即已拆走）→ ② **先确认 sitemap 能用**（`curl -sI https://open.inexbot.com/sitemap.xml` 应 200 + 非空）→ ③ 套用姊妹库的 `references/vitepress-v2-alpha-migration.md` 模板（sitemap.xml 替代 + `<h1>` 提取 + slugify 字节截断）。
 📌 **模板在姊妹库**：`~/.hermes/skills/productivity/inexbot-knowledge-base/references/vitepress-v2-alpha-migration.md`。
-📌 **历史快照与基线值**（534 → 552 → 636 → 715 → 721 → 795 → 797 → 799 → 817 → 832 → 944 → 945）见 `references/crawl-state-index.md`（含每轮要点摘要与全部快照文件清单）。
+📌 **历史快照与基线值**（当前 **945**；演进链 534 → … → 944 → 945）见 `references/crawl-state-index.md`（含每轮要点摘要与全部快照文件清单）。
 
-**本 KB 独有的三修 + systemd env 缺陷的完整分析**（U+200B 零宽字符 764 条、
-空标题 39 条、标题兜底链、字面零宽字符被吞的坑、离线重建的内容完整性核对方法、
-`diagnose_byte_change.py` 的 "MIXED" 假象）见
+**本 KB 独有的三修 + systemd env 缺陷的完整分析**（零宽字符 / 空标题 / 标题兜底链 /
+字面零宽字符被吞 / 离线重建内容完整性核对 / `diagnose_byte_change.py` 的 "MIXED" 假象）见
 `references/index-hygiene-and-systemd-env-bugs.md`。
 
 **本 KB 独有的收尾纪律**（报告写「遗留：无」前必须 `git status` 核过、
@@ -791,19 +789,19 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-26.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 14 轮**与 12-13 … 12-26 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-27.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 15 轮**与 12-13 … 12-27 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 标准序列全绿、引用链接 **60/60**、e2e **12/12 全 200**、全程**零 proxy restart**；
-⭐ 12-25 那轮被 **429 打断** ⇒ 快照文件写完了但**索引表漏了索引行**
-⇒ 被**快照覆盖率守卫**（`check_snapshot_index_coverage.py`）抓到真缺口 ⇒ 补登 → **80/80 exit 0**
-⇒ 「**文件在 ≠ 有入口**」是守卫说明里点名的**第 5 问**，**`git status` 查不出来**；
-⭐ 12-25 的 e2e 段落据**真实日志**回填（`SUMMARY: 12/12 succeeded`）⇒ **非预填**；
-⭐ **修掉一个「恒红」守卫** —— `check_shared_file_sync.py` 原判据「sha12 不等 ⇒ FAIL」
-把**只差一行视角措辞**的共享文件判成漂移 ⇒ 改为**库名 token 归一化后**三态判定
-⇒ 配套 **5 方向回归**（`REGRESSION_OK 5/5`）⇒ 详见
-`references/guard-script-verification.md`、`references/guard-normalization-and-false-red.md`、
-`references/shared-file-sync-probe.md` 与 `references/crawl-state-2026-12-26.md`；
+⭐ **表格行插入必须锚到「表尾最后一行」**（⇒ 落在锚点之后而非表尾 ⇒ 乱序）
+⇒ 判据与现场见下方「2026-12-27 实测」；
+⭐ **守卫用相对路径跑会静默跳过目标** —— `check_heading_dups.py --repo .` 在**非仓库根目录**
+⇒ 报 `SKIP (not in HEAD)`（看着像「没跑」⇒ 实为**路径基准错**）⇒ 一律用**绝对路径**；
+⭐ 「**文件在 ≠ 有入口**」是**快照覆盖率守卫**点名的**第 5 问**（`git status` 查不出来）
+⇒ 每轮必跑 `check_snapshot_index_coverage.py`（本库索引表在 `references/crawl-state-index.md`）；
+⭐ **共享文件同步守卫已修掉「恒红」**（库名 token 归一化后三态判定 + 5 方向回归）
+⇒ 详见 `references/guard-normalization-and-false-red.md`、`references/shared-file-sync-probe.md`
+与 `references/crawl-state-2026-12-27.md`；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
@@ -1455,12 +1453,9 @@ python3 $SK/scripts/check_proxy_health.py
 > ⇒ **本库已改成按被检目录推导姊妹目录**（`sister_dirs_for()`）。
 >
 > ⚠️ **姊妹 KB 的 `verify_kb.py` 不能当本库的验收标准**（2026-11-20 实测）：
-> 姊妹那版有 4 条 check 是**为「zh-only 且 md:index = 1:1」的单语言库**写的 ——
-> `md 文件数 == index 条目数` / `raw 文件数 == index 条目数` /
-> `无零长度 snippet` / `含图 md 全部可从 index 反查`。
-> 本库是 **i18n（zh/en/kr）** + 有 **178 个无前缀死缓存**（旧版 `slugify()` 不加
-> locale 前缀留下的孤儿，**不可达、无副作用**）+ **34 个上游空目录页**（snippet 为空，
-> 属上游本来如此）⇒ 这 4 项**必然 FAIL**，但**全是结构性假阳性**，不是本库故障。
+> 那 4 条 check 是**为「zh-only 且 md:index = 1:1」的单语言库**写的
+> ⇒ 本库是 **i18n** + **178 个无前缀死缓存**（不可达、无副作用）+ **34 个上游空目录页**
+> ⇒ 那 4 项**必然 FAIL**，但**全是结构性假阳性**，不是本库故障。
 > ⇒ 本库沿用自己的 `check_crawl_state.py` / `check_index_hygiene.py` /
 > `check_md_reachability.py` 作为权威守卫。逐条核实见
 > `references/crawl-state-2026-11-20.md` §七。
@@ -1474,9 +1469,8 @@ python3 $SK/scripts/check_proxy_health.py
 > ```bash
 > python3 $SK/scripts/check_proxy_env.py --units
 > ```
-> 「补丁『写了』≠ 补丁『上线了』」的专用守卫 —— unit 文件改了但进程没 restart，
-> 线上跑的仍是旧代码（2026-11-05 现场：unit 11-04 就改对了，进程 10-31 起的，
-> **补丁滞留 4 天**，用户随机 502 整整 4 天没人发现）。
+> 「补丁『写了』≠ 补丁『上线了』」的专用守卫 —— unit 改了但进程没 restart ⇒ 线上仍是旧代码
+> （2026-11-05 现场：**补丁滞留 4 天**，用户随机 502 整整 4 天没人发现）。
 >
 > 📌 **第 6b 步（可选，但**写任何「反查 md 文件」的审计脚本**时必跑）**：
 > 校验「proxy url → index key」的归一化写法没写错
@@ -2002,6 +1996,13 @@ proxy 的 `_md_slug_candidates(path)` 返回**不带 `.md` 后缀**的 slug
 > 引用存在性 / mass-deletion **全部照常绿** —— 内容「只是多了」，没有一行是坏的）。
 > ⇒ **纪律**：**`old_string` 必须是含末尾唯一行的「完整锚点」**，
 > **`new_string` 里只放新增内容**；**每次 patch 后必跑重复块守卫**。
+> ⭐⭐ **2026-12-27 实测：表格行插入的「锚点必须是表尾最后一行」** ——
+> 往**按时间排序的表格**里插一行时，若 `old_string` 锚到**内容里恰好含某个日期字样的行**
+> （本轮锚到 `12-14` 行）⇒ 新行会落在**该锚点之后**、而**不一定**是表尾
+> ⇒ **乱序**（`12-26` 出现在 `12-15` 之前）⇒ **所有守卫全绿**
+> （重复块 / 标题 / 四问 / 引用存在性 / mass-deletion **都查不出「顺序错」**）
+> ⇒ ⭐ **判据：插入后必须按序复核**（`grep -n "^| \\*\\*12-"` 一眼可查）
+> ⇒ **处置 = 只位移不重写**（`git diff --stat` = **+1 行**，零信息丢失）。
 > 完整现场 + 与 12-05 的对照表见
 > `references/cron-completion-discipline.md`「往长文件里补一段时，`patch` 的
 > `old_string` 截断 ⇒ 整节被复制粘贴两次」。
