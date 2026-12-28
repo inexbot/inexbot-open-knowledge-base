@@ -789,19 +789,22 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-27.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 15 轮**与 12-13 … 12-27 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-28.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 16 轮**与 12-13 … 12-28 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、引用链接 **60/60**、e2e **12/12 全 200**、全程**零 proxy restart**；
-⭐ **表格行插入必须锚到「表尾最后一行」**（⇒ 落在锚点之后而非表尾 ⇒ 乱序）
-⇒ 判据与现场见下方「2026-12-27 实测」；
-⭐ **守卫用相对路径跑会静默跳过目标** —— `check_heading_dups.py --repo .` 在**非仓库根目录**
-⇒ 报 `SKIP (not in HEAD)`（看着像「没跑」⇒ 实为**路径基准错**）⇒ 一律用**绝对路径**；
+标准序列全绿、引用链接 **60/60**、e2e ⏳ 待回填、全程**零 proxy restart**；
+⭐⭐ **守卫的输入路径必须是绝对路径**（或先 `cd` 到目标仓库）——
+**相对路径的展开基准 = 调用时的 CWD** ⇒ 症状有二：
+**① 静默跳过目标**（12-27：`check_heading_dups.py --repo .` 报 `SKIP (not in HEAD)`）
+**② 假红报出「别库的文件」**（12-28：`check_duplicate_blocks.py` 相对 glob 扫到姊妹库的
+未跟踪临时文件 ⇒ 报 `duplicated block(s)`）
+⇒ **两者同源**：第一反应是「修路径基准」而不是「修文件」；
+自检：`git ls-files --error-unmatch <被报文件>` 报 `did not match` ⇒ 不是本库文件 ⇒ 路径基准错；
 ⭐ 「**文件在 ≠ 有入口**」是**快照覆盖率守卫**点名的**第 5 问**（`git status` 查不出来）
 ⇒ 每轮必跑 `check_snapshot_index_coverage.py`（本库索引表在 `references/crawl-state-index.md`）；
 ⭐ **共享文件同步守卫已修掉「恒红」**（库名 token 归一化后三态判定 + 5 方向回归）
 ⇒ 详见 `references/guard-normalization-and-false-red.md`、`references/shared-file-sync-probe.md`
-与 `references/crawl-state-2026-12-27.md`；
+与 `references/crawl-state-2026-12-28.md`；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
@@ -1176,23 +1179,13 @@ inexbot = **562**；2026-11-27 起改为 **floor + target** 双阈值判据 —�
 **姊妹 KB `inexbot-knowledge-base` 早在 10-27 就给 `save_json()` 加了原子写，
 但本 KB 的 `crawler.py` 一直漏着** —— 2026-10-28 现场确认并补齐。
 
-原实现（**危险**）：
-
-```python
-def save_json(obj, path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:        # ← 先把 index.json 截断成 0 字节
-        json.dump(obj, f, ensure_ascii=False, indent=2) # ← 再慢慢写 2.45MB
-```
-
-`open(path, "w")` 会**先把文件截断成空**再慢慢写回。proxy 每 5 小时读一次
-`index.json`；若正好落在那个窗口（写入耗时约 1–2 秒）→ `json.load()` 抛
-`JSONDecodeError` → 命中「补丁『写了』≠ 补丁『上线了』」里说的**重载链断裂**
-（`schedule_reload()` 无 try/except 时，一次异常就永久停在旧索引，
+原实现（**危险**）：`open(path, "w")` 会**先把 index.json 截断成空**再慢慢写回。
+proxy 每 5 小时读一次 `index.json`；若正好落在那个窗口（写入耗时约 1–2 秒）
+→ `json.load()` 抛 `JSONDecodeError` → 命中「补丁『写了』≠ 补丁『上线了』」里的
+**重载链断裂**（`schedule_reload()` 无 try/except 时，一次异常就永久停在旧索引，
 而 `/health` 依然报 `loaded=true` 全绿 → **静默失效**）。
-
-**本 KB 风险更高**：index.json 是 **2.45MB**（姊妹 KB 1.72MB）→ 暴露窗口更长；
-且两个 KB 的 cron **同窗口 11:00 跑**，叠加 proxy 5h 重载，命中概率不可忽略。
+本 KB 风险更高：index.json 更大（暴露窗口更长）+ 两库 cron **同窗口 11:00** 跑
+⇒ 命中概率不可忽略。
 
 **已实施修复**（与姊妹 KB 保持一致）：
 
@@ -1222,8 +1215,10 @@ def save_json(obj, path):
 （证明只换了写盘方式、没动抽取结果）+ `~/.hermes/kb/inexbot-open/*.tmp` 不存在。
 2026-10-28 实测：复跑 799/799 成功、3:05、index 仍 2,453,407 bytes 逐字节相同。
 
-> ⚠️ **姊妹 KB 的 `crawler.py` 里这个原子写修复同样未入库**（2026-10-28 现场）。
-> 那是它自己 cron 的职责，本 skill 不要替它 commit，只在报告里指出。
+⇒ **完整现场分析（含姊妹 KB 当时同样未入库的记录）见
+`references/crawl-state-2026-10-28.md`**（原子写的原始危险实现与逐条验证数据均在其中）；
+⚠️ **姊妹 KB 的 `crawler.py` 里这个原子写修复同样未入库**（2026-10-28 现场）。
+那是它自己 cron 的职责，本 skill 不要替它 commit，只在报告里指出。
 
 ### ⚠️ 补丁「写了」≠ 补丁「上线了」—— 跨 session 的未部署补丁（2026-10-28 现场）
 
