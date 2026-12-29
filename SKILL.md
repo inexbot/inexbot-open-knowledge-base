@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.56.0
-last_verified: 2026-12-24
+version: 1.57.0
+last_verified: 2026-12-29
 author: Hermes Agent
 license: MIT
 metadata:
@@ -789,8 +789,8 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-28.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 16 轮**与 12-13 … 12-28 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-29.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 17 轮**与 12-13 … 12-29 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 标准序列全绿、引用链接 **60/60**、e2e ⏳ 待回填、全程**零 proxy restart**；
 ⭐⭐ **守卫的输入路径必须是绝对路径**（或先 `cd` 到目标仓库）——
@@ -800,11 +800,14 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 未跟踪临时文件 ⇒ 报 `duplicated block(s)`）
 ⇒ **两者同源**：第一反应是「修路径基准」而不是「修文件」；
 自检：`git ls-files --error-unmatch <被报文件>` 报 `did not match` ⇒ 不是本库文件 ⇒ 路径基准错；
+⭐ **吃位置参数的守卫**（`check_duplicate_blocks.py` / `check_heading_dups.py`）**必须** `cd` 或绝对路径兜底，
+**吃路径参数的守卫**（`check_mass_deletion.py` / `check_skill_md_integrity.py`）**不受 CWD 影响**
+⇒ 统一「**守卫一律用绝对路径**」比「记住要 `cd`」更可靠；
 ⭐ 「**文件在 ≠ 有入口**」是**快照覆盖率守卫**点名的**第 5 问**（`git status` 查不出来）
 ⇒ 每轮必跑 `check_snapshot_index_coverage.py`（本库索引表在 `references/crawl-state-index.md`）；
 ⭐ **共享文件同步守卫已修掉「恒红」**（库名 token 归一化后三态判定 + 5 方向回归）
 ⇒ 详见 `references/guard-normalization-and-false-red.md`、`references/shared-file-sync-probe.md`
-与 `references/crawl-state-2026-12-28.md`；
+与 `references/crawl-state-2026-12-29.md`；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
@@ -1135,14 +1138,12 @@ curl -s -m 60 -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8643/v1/
 **判据**：`content_snippet` 长度应远大于 800（index.json 里的摘要上限）。
 全 800 = 正文没读到；**更糟的是不报错但只有 800 字**——LLM 拿到的是摘要不是全文，且无任何报错线索。
 
-### crawler 跑完后需要重启 proxy 才能即时生效
+### crawler 跑完后要不要重启 proxy？——**先别急着重启**
 
-proxy 每 5 小时才自动重载索引；日常 cron 跑完后若想立刻用上新数据，跑：
-
-```bash
-sudo systemctl restart hermes-skill-proxy
-curl http://localhost:8643/health   # 确认 docs 数量是新的
-```
+proxy 每 5 小时才自动重载索引 ⇒ **内容变了不必立刻 restart**（判据见上方「别急着重启 proxy」）。
+只有在 **proxy 代码 / unit 环境变量改了** 时才必须 `sudo systemctl restart`，
+且要用「补丁文件 mtime vs 进程启动时间」或 `check_proxy_staleness.py` 确认线上真的换成了新代码
+（见下方「补丁『写了』≠ 补丁『上线了』」）。
 
 ### 健康检查命令被本地 security policy 拦截
 
@@ -2069,14 +2070,12 @@ proxy 的 `_md_slug_candidates(path)` 返回**不带 `.md` 后缀**的 slug
 **2026-11-01 实测**：我在轮次中段同步了一次，
 **姊妹 KB 在同一个窗口内又扩写了** → **收尾时必须再同步一次**，否则会漏掉对方刚写的段落。
 
-⭐ **「单向 cp 覆盖」规则已被实测推翻（11-02 / 11-06 / 11-08 / 12-01 四次现场）** ——
+⭐ **「单向 cp 覆盖」规则已被实测推翻（四次现场）** ——
 **共同点**：两个 cron 同窗口迭代 ⇒ **谁都不保证永远领先** ⇒
 **必须先 diff，再决定「覆盖 / 反向补齐 / 合并」**。
-**各变体的识别特征**（便于按形态查表）：
-- **11-02**：本库行数**多于**姊妹 ⇒ 实为**超集**（姊妹尚未回写我们先写出的陷阱 14）⇒ 该反向补齐；
-- **11-06**：**双方各有独有 section** ⇒ 跑合并脚本，**不要手工合并**；
-- **11-08**：本库行数更多**却更差**（多出的 7 行是过时残留）⇒ 直接 `cp` 覆盖；
-- **12-01**：section 标题集合相同 + diff 只有**视角措辞** ⇒ 保留本库，**不 cp**。
+⭐ **四种变体的识别特征（按形态查表）**已移入
+**`references/cron-completion-discipline.md`**（超集⇒反向补齐 / 双方各有独有 section⇒跑合并脚本 /
+行数更多却更差⇒`cp` 覆盖 / 仅差视角措辞⇒保留本库不 cp）。
 
 ⇒ **判据落地（不要凭行数猜）**：见下方「判定顺序」四步 + `diff_shared_pitfalls.py`。
 
