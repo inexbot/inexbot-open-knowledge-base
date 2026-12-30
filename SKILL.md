@@ -1,8 +1,8 @@
 ---
 name: inexbot-open-knowledge-base
 description: "纳博特开放平台知识库 RAG：每天定时爬取 open.inexbot.com，由 hermes-skill-proxy 在请求时进行内存检索并注入 system prompt。"
-version: 1.57.0
-last_verified: 2026-12-29
+version: 1.58.0
+last_verified: 2026-12-30
 author: Hermes Agent
 license: MIT
 metadata:
@@ -789,16 +789,13 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-29.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 17 轮**与 12-13 … 12-29 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2026-12-30.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 18 轮** 12-13 … 12-30 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、引用链接 **60/60**、e2e ⏳ 待回填、全程**零 proxy restart**；
+标准序列全绿、引用链接 **60/60**、e2e **12/12 全 200**、全程**零 proxy restart**；
 ⭐⭐ **守卫的输入路径必须是绝对路径**（或先 `cd` 到目标仓库）——
-**相对路径的展开基准 = 调用时的 CWD** ⇒ 症状有二：
-**① 静默跳过目标**（12-27：`check_heading_dups.py --repo .` 报 `SKIP (not in HEAD)`）
-**② 假红报出「别库的文件」**（12-28：`check_duplicate_blocks.py` 相对 glob 扫到姊妹库的
-未跟踪临时文件 ⇒ 报 `duplicated block(s)`）
-⇒ **两者同源**：第一反应是「修路径基准」而不是「修文件」；
+**相对路径的展开基准 = 调用时的 CWD** ⇒ 症状有二：**① 静默跳过目标** / **② 假红报出别库的文件**
+（12-27 / 12-28 现场见各自快照）⇒ **两者同源**：第一反应是「修路径基准」而不是「修文件」；
 自检：`git ls-files --error-unmatch <被报文件>` 报 `did not match` ⇒ 不是本库文件 ⇒ 路径基准错；
 ⭐ **吃位置参数的守卫**（`check_duplicate_blocks.py` / `check_heading_dups.py`）**必须** `cd` 或绝对路径兜底，
 **吃路径参数的守卫**（`check_mass_deletion.py` / `check_skill_md_integrity.py`）**不受 CWD 影响**
@@ -807,7 +804,7 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 ⇒ 每轮必跑 `check_snapshot_index_coverage.py`（本库索引表在 `references/crawl-state-index.md`）；
 ⭐ **共享文件同步守卫已修掉「恒红」**（库名 token 归一化后三态判定 + 5 方向回归）
 ⇒ 详见 `references/guard-normalization-and-false-red.md`、`references/shared-file-sync-probe.md`
-与 `references/crawl-state-2026-12-29.md`；
+与 `references/crawl-state-2026-12-30.md`；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
