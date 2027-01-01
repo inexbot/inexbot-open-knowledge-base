@@ -109,7 +109,16 @@ BASELINES = {
     #   Leaving the floor at 944 would silently disable the regression signal
     #   for a drop to exactly 944 (e.g. one page lost from the sidebar).
     "inexbot-open": 945,
-    "inexbot":       562,  # doc.inexbot.com (sister KB); grew 547 → 557 → 558 → 560 → 561 (11-19) → 562 (2026-11-25)
+    # 2026-01-01: FLOOR raised 562 -> 604 (sister KB). Rationale (floor+target
+    #   rule): the floor is only raised when proxy memory == disk. As of
+    #   2027-01-01 11:10 proxy memory holds 604 == disk 604 (check_reload_timer
+    #   reports in_sync for BOTH KBs), and the sister KB's 604-doc index has
+    #   now been stable for THREE consecutive cycles (12-29 first change
+    #   565 -> 604, 12-30 2nd zero-change round, 2027-01-01 3rd) => 604 IS the
+    #   known-good count. Leaving the floor at 562 would silently disable the
+    #   regression signal for any drop below 604 (e.g. sidebar breakage that
+    #   happens to land above the stale 562).
+    "inexbot":       604,  # doc.inexbot.com (sister KB); grew 547 → 557 → 558 → 560 → 561 (11-19) → 562 (11-25) → 604 (2026-12-29)
 }
 
 

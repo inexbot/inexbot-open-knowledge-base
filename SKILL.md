@@ -518,7 +518,7 @@ systemd-analyze verify /tmp/probe-fixed.service 2>&1 | grep probe-fixed
 curl http://localhost:8643/health
 ```
 
-正常返回（inexbot-open 当前 **945** 篇；en/kr 长期稳态 178；姊妹 KB `inexbot` **565** 篇）：
+正常返回（inexbot-open 当前 **945** 篇；en/kr 长期稳态 178；姊妹 KB `inexbot` **604** 篇）：
 
 > 📌 **944→945 的由来**（上游重构 `05.JSON-协议` 目录 + 12-11 增 1 篇 zh-only）见 `references/crawl-state-index.md`。
 
@@ -532,7 +532,7 @@ curl http://localhost:8643/health
 > **`references/proxy-health-baseline-semantics.md`**。
 
 ```json
-{"status":"ok","indexes":{"inexbot":{"docs":565,"loaded":true},"inexbot-open":{"docs":945,"loaded":true}}}
+{"status":"ok","indexes":{"inexbot":{"docs":604,"loaded":true},"inexbot-open":{"docs":945,"loaded":true}}}
 ```
 
 > 历史基线快照见 `references/crawl-state-index.md`（含完整演进链与每轮要点）。
@@ -735,12 +735,10 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 > `/usr/bin/python3 $SK/scripts/check_shared_pitfalls_structure.py --file $SK/references/shared-proxy-service-pitfalls.md`
 > ⚠️ **不带参数时默认检查两个 KB 各一份** ⇒ 只查本库时**必须显式给 `--file`**。
 ⭐ **§陷阱 44（2026-11-22 实测）**：「写报告」不是「工作的最后一步」——
-**「最后一步」是「commit + push」**。**前提是上一轮 `Last run` = `ok`（根本没被打断），
-报告照样不可信**：11-21 报告写「遗留：无」，实测有 5 处未入库（含它自己 §七 点名的
-2 个新文件）⇒ 下次 `git pull` 会静默丢掉。**根因 = 「新增物」排在 commit 之后**
-（不是「忘了 commit」）。**判据**：报告正文里凡是出现「本轮新增了 X / 固化了 Y /
-新增了脚本 Z」，就要**逐个核验 X/Y/Z 已在 `git log` 里**——不是核验「主体工作已入库」
-⇒ 完整判据与收尾全流程见 `references/cron-completion-discipline.md`
+**「最后一步」是「commit + push」**；**上一轮 `Last run` = `ok`（没被打断）时报告照样不可信**
+⇒ **根因 = 「新增物」排在 commit 之后**（不是「忘了 commit」）。
+**判据**：报告点名的每个新增物都要**逐个核验已在 `git log` 里**——不是核验「主体工作已入库」
+⇒ 完整判据与收尾全流程见下文「§陷阱 44」一节 + `references/cron-completion-discipline.md`
 与 `references/trap44-round-by-round.md`。
 ⚠️ **2026-11-25 重写（姊妹 KB 侧同步）**：本脚本此前把**任何重复的长行**都判 FAIL，
 而不同 section 复用同一段 shell 片段是**正常的** ⇒ 对**结构完好**的文件稳定 exit 1
@@ -789,10 +787,16 @@ hash-only 输出避免密钥明文与 Hermes 输出脱敏误判；`--units` 同�
 AST 指纹判据的原理、与 `check_proxy_env.py` 的分工、「mtime 太粗」的通用教训）
 见 `references/crawl-state-2026-11-06-assets.md`。
 
-**最新一轮爬取快照**见 `references/crawl-state-2026-12-30.md`
-（**945** 稳态：index.json **3,129,508 bytes**（**连续第 18 轮** 12-13 … 12-30 逐字节相同）、
+**最新一轮爬取快照**见 `references/crawl-state-2027-01-01.md`
+（**945** 稳态：index.json **3,129,508 bytes**（**连续第 20 轮** 12-13 … 2027-01-01 逐字节相同）、
 locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
-标准序列全绿、引用链接 **60/60**、e2e **12/12 全 200**、全程**零 proxy restart**；
+标准序列全绿、引用链接 **60/60**、**全程零 proxy restart**；
+⭐⭐ **「带 `error:`」与「工作没入库」是双向独立的** —— 12-13/12-21 是「带 error: + 工作树**干净**
+⇒ 已入库」，2027-01-01 实测是「带 error: + 工作树**脏** ⇒ **没入库**（快照写完未 commit）」
+⇒ **只能由 `git status` 定性**，不能由 `Last run` 的状态码推断（§陷阱 14 判读表）；
+⭐⭐⭐ **floor 可上调的判据**（姊妹库 562 → 604）：**proxy 内存 == 磁盘**（不在重载窗口）
++ **新值已连续 3 轮稳定** ⇒ 两条都满足才可上调 ⇒ 否则留在旧值会让
+**旧值与新值之间的回归查不出来**（floor 判据是 `docs >= floor`）；
 ⭐⭐ **守卫的输入路径必须是绝对路径**（或先 `cd` 到目标仓库）——
 **相对路径的展开基准 = 调用时的 CWD** ⇒ 症状有二：**① 静默跳过目标** / **② 假红报出别库的文件**
 （12-27 / 12-28 现场见各自快照）⇒ **两者同源**：第一反应是「修路径基准」而不是「修文件」；
@@ -800,11 +804,11 @@ locale zh=589 / en=178 / kr=178、**网络抓取 = 0** ⇒ 上游零变更；
 ⭐ **吃位置参数的守卫**（`check_duplicate_blocks.py` / `check_heading_dups.py`）**必须** `cd` 或绝对路径兜底，
 **吃路径参数的守卫**（`check_mass_deletion.py` / `check_skill_md_integrity.py`）**不受 CWD 影响**
 ⇒ 统一「**守卫一律用绝对路径**」比「记住要 `cd`」更可靠；
-⭐ 「**文件在 ≠ 有入口**」是**快照覆盖率守卫**点名的**第 5 问**（`git status` 查不出来）
+⭐ **「文件在 ≠ 有入口」**是**快照覆盖率守卫**点名的**第 5 问**（`git status` 查不出来）
 ⇒ 每轮必跑 `check_snapshot_index_coverage.py`（本库索引表在 `references/crawl-state-index.md`）；
 ⭐ **共享文件同步守卫已修掉「恒红」**（库名 token 归一化后三态判定 + 5 方向回归）
 ⇒ 详见 `references/guard-normalization-and-false-red.md`、`references/shared-file-sync-probe.md`
-与 `references/crawl-state-2026-12-30.md`；
+与 `references/crawl-state-2027-01-01.md`；
 压点纪律见 `references/skill-md-char-budget-governance.md` §三。）
 
 > 📌 **各轮要点已全部移入 `references/crawl-state-index.md`
@@ -1159,7 +1163,7 @@ python3 ~/.hermes/skills/productivity/inexbot-open-knowledge-base/scripts/check_
 
 会输出两个 KB 的 docs 数、loaded 状态、对比预期基线（inexbot-open floor = **945**
 〔磁盘 945；重载窗口内内存落后于磁盘属正常〕；
-inexbot = **562**；2026-11-27 起改为 **floor + target** 双阈值判据 ——
+inexbot = **604**；2026-11-27 起改为 **floor + target** 双阈值判据 ——
 「内存落后于磁盘」是**正常重载窗口**，不再报 DIFF）。不一致时 exit code = 1，
 方便 cron 检测失败。同理 `curl .../health` 单独跑、纯 stdout、不带 pipe，也没事。
 
@@ -1406,11 +1410,9 @@ python3 $SK/scripts/check_proxy_health.py
 ```
 
 > ⚠️ **「必须 `/usr/bin/python3`」适用于所有 import proxy 模块的脚本** ——
-> `check_token_consistency.py` / `check_retrieval_chain.py` / `check_url_to_index_key.py` /
-> `check_citation_links.py` / `check_reload_timer.py`。
-> 沙盒 `python3` **没装 flask** ⇒ 用它跑会**崩在 import 阶段**，
-> Traceback 里**一条判据输出都没有** ⇒ 极易误判成「KB 坏了」而白排查（2026-12-02 现场）。
-> 💡 **自检**：脚本里有 `spec.loader.exec_module(mod)` ⇒ 就该上 `/usr/bin/python3`。
+> 沙盒 `python3` **没装 flask** ⇒ 崩在 import 阶段，Traceback 里**一条判据输出都没有**
+> ⇒ 极易误判成「KB 坏了」而白排查（2026-12-02 现场）；
+> 适用脚本清单与自检法见上文「token 级一致性守卫」一节。
 > 不 import proxy 的（`check_crawl_state.py` / `check_index_hygiene.py` / `check_proxy_health.py` /
 > `check_proxy_env.py` / `check_proxy_staleness.py` / `check_md_reachability.py`）用 `python3` 即可。
 
